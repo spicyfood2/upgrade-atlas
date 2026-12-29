@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upgrade Atlas Report — sample (Python 3.13)</title>
+<style>
+  :root {
+    --bg: #081218;
+    --panel: #0e1d26;
+    --border: #23404b;
+    --text: #e6f4f7;
+    --muted: #98b8c2;
+    --amber: #f3b863;
+    --mint: #68efbb;
+    --coral: #ff9287;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 20px 48px;
+    background: var(--bg); color: var(--text);
+    font: 14px/1.55 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  .wrap { max-width: 1060px; margin: 0 auto; }
+  header {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 20px 24px; margin-bottom: 18px;
+  }
+  h1 { margin: 0 0 6px; font-size: 22px; color: #f2fbfc; }
+  h2 { margin: 0 0 12px; font-size: 16px; color: #d6eef3; }
+  .sub { margin: 0; color: var(--muted); }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px; margin-bottom: 18px;
+  }
+  .stat {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 16px;
+  }
+  .stat .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .stat .val { font-size: 26px; font-weight: 700; color: var(--amber); margin-top: 2px; }
+  .stat.ok .val { color: var(--mint); }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 18px 20px; margin-bottom: 18px;
+  }
+  .chart-wrap { overflow-x: auto; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  input, select {
+    background: #09141b; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 11px; font-size: 13px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid #1a323c; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  code {
+    font-family: Consolas, "SFMono-Regular", monospace;
+    background: #09141b; padding: 2px 5px; border-radius: 5px; color: #dff8f2;
+  }
+  .reason { color: var(--muted); font-size: 12px; margin-top: 5px; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+  }
+  .badge-high { background: rgba(255,146,135,.16); color: var(--coral); border: 1px solid rgba(255,146,135,.4); }
+  .badge-med { background: rgba(243,184,99,.16); color: var(--amber); border: 1px solid rgba(243,184,99,.4); }
+  .badge-warn { background: rgba(243,184,99,.16); color: var(--amber); }
+  .badge-note { background: rgba(104,239,187,.14); color: var(--mint); }
+  a { color: var(--mint); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .links { white-space: nowrap; }
+  .list { margin: 0; padding-left: 18px; }
+  .list li { margin-bottom: 7px; }
+  .empty { color: var(--mint); text-align: center; padding: 20px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Upgrade Atlas · Python 3.12 → 3.13 Migration Report</h1>
+    <p class="sub">Targeted static AST check for the 19 PEP 594 standard-library removals · Target: <code>sample</code></p>
+  </header>
+
+  <section class="grid" aria-label="Summary metrics">
+    <div class="stat "><div class="label">Findings</div><div class="val">7</div></div>
+    <div class="stat"><div class="label">High / Shadow Risk</div><div class="val">6 / 1</div></div>
+    <div class="stat ok"><div class="label">Files Scanned</div><div class="val">7</div></div>
+    <div class="stat"><div class="label">Warnings</div><div class="val">2</div></div>
+  </section>
+
+  <section class="card">
+    <h2>Findings Distribution</h2>
+    <div class="chart-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Detected PEP 594 imports grouped by module"><rect width="640" height="290" rx="10" fill="#0d1b24" stroke="#26424d"/><text x="20" y="22" fill="#9fc0ca" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="600">DETECTED IMPORTS BY REMOVED MODULE</text><text x="136" y="52" text-anchor="end" fill="#dceef2" font-family="Consolas, monospace" font-size="13">aifc</text><rect x="148" y="38" width="420" height="18" rx="4" fill="#f3b863"/><text x="578" y="52" fill="#f8d79b" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">1</text><text x="136" y="86" text-anchor="end" fill="#dceef2" font-family="Consolas, monospace" font-size="13">cgi</text><rect x="148" y="72" width="420" height="18" rx="4" fill="#f3b863"/><text x="578" y="86" fill="#f8d79b" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">1</text><text x="136" y="120" text-anchor="end" fill="#dceef2" font-family="Consolas, monospace" font-size="13">imghdr</text><rect x="148" y="106" width="420" height="18" rx="4" fill="#f3b863"/><text x="578" y="120" fill="#f8d79b" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">1</text><text x="136" y="154" text-anchor="end" fill="#dceef2" font-family="Consolas, monospace" font-size="13">pipes</text><rect x="148" y="140" width="420" height="18" rx="4" fill="#f3b863"/><text x="578" y="154" fill="#f8d79b" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">1</text><text x="136" y="188" text-anchor="end" fill="#dceef2" font-family="Consolas, monospace" font-size="13">sndhdr</text><rect x="148" y="174" width="420" height="18" rx="4" fill="#f3b863"/><text x="578" y="188" fill="#f8d79b" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">1</text><text x="136" y="222" text-anchor="end" fill="#dceef2" font-family="Consolas, monospace" font-size="13">telnetlib</text><rect x="148" y="208" width="420" height="18" rx="4" fill="#f3b863"/><text x="578" y="222" fill="#f8d79b" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">1</text><text x="136" y="256" text-anchor="end" fill="#dceef2" font-family="Consolas, monospace" font-size="13">xdrlib</text><rect x="148" y="242" width="420" height="18" rx="4" fill="#f3b863"/><text x="578" y="256" fill="#f8d79b" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">1</text></svg></div>
+  </section>
+
+  <section class="card">
+    <h2>Affected Imports (7)</h2>
+    <div class="controls">
+      <input id="q" type="search" placeholder="Filter by file, module, or code..." aria-label="Filter findings">
+      <select id="modFilter" aria-label="Filter by module"><option value="">All modules</option><option value="aifc">aifc</option><option value="cgi">cgi</option><option value="imghdr">imghdr</option><option value="pipes">pipes</option><option value="sndhdr">sndhdr</option><option value="telnetlib">telnetlib</option><option value="xdrlib">xdrlib</option></select>
+      <select id="confFilter" aria-label="Filter by confidence">
+        <option value="">All confidence levels</option>
+        <option value="high">High</option>
+        <option value="medium">Medium (shadow risk)</option>
+      </select>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Location</th>
+          <th>Module</th>
+          <th>Confidence</th>
+          <th>Statement &amp; Reason</th>
+          <th>Official Evidence</th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr data-module="cgi" data-confidence="high"><td><code>legacy_net.py:3</code></td><td><strong><code>cgi</code></strong></td><td><span class="badge badge-high">High</span></td><td><code>from cgi import parse_header</code><div class="reason">Imports `parse_header` from `cgi`; `cgi` was removed from the standard library in Python 3.13 (PEP 594).</div></td><td class="links"><a href="https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library" rel="noopener noreferrer">3.13 Release Notes</a><br><a href="https://peps.python.org/pep-0594/#cgi" rel="noopener noreferrer">PEP 594</a></td></tr><tr data-module="telnetlib" data-confidence="high"><td><code>legacy_net.py:5</code></td><td><strong><code>telnetlib</code></strong></td><td><span class="badge badge-high">High</span></td><td><code>import telnetlib</code><div class="reason">Imports `telnetlib`; `telnetlib` was removed from the standard library in Python 3.13 (PEP 594).</div></td><td class="links"><a href="https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library" rel="noopener noreferrer">3.13 Release Notes</a><br><a href="https://peps.python.org/pep-0594/#telnetlib" rel="noopener noreferrer">PEP 594</a></td></tr><tr data-module="xdrlib" data-confidence="high"><td><code>legacy_net.py:6</code></td><td><strong><code>xdrlib</code></strong></td><td><span class="badge badge-high">High</span></td><td><code>import xdrlib</code><div class="reason">Imports `xdrlib`; `xdrlib` was removed from the standard library in Python 3.13 (PEP 594).</div></td><td class="links"><a href="https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library" rel="noopener noreferrer">3.13 Release Notes</a><br><a href="https://peps.python.org/pep-0594/#xdrlib" rel="noopener noreferrer">PEP 594</a></td></tr><tr data-module="imghdr" data-confidence="high"><td><code>media_inspect.py:3</code></td><td><strong><code>imghdr</code></strong></td><td><span class="badge badge-high">High</span></td><td><code>import imghdr as img</code><div class="reason">Imports `imghdr`; `imghdr` was removed from the standard library in Python 3.13 (PEP 594).</div></td><td class="links"><a href="https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library" rel="noopener noreferrer">3.13 Release Notes</a><br><a href="https://peps.python.org/pep-0594/#imghdr" rel="noopener noreferrer">PEP 594</a></td></tr><tr data-module="aifc" data-confidence="high"><td><code>media_inspect.py:4</code></td><td><strong><code>aifc</code></strong></td><td><span class="badge badge-high">High</span></td><td><code>import sndhdr, aifc</code><div class="reason">Imports `aifc`; `aifc` was removed from the standard library in Python 3.13 (PEP 594).</div></td><td class="links"><a href="https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library" rel="noopener noreferrer">3.13 Release Notes</a><br><a href="https://peps.python.org/pep-0594/#aifc" rel="noopener noreferrer">PEP 594</a></td></tr><tr data-module="sndhdr" data-confidence="high"><td><code>media_inspect.py:4</code></td><td><strong><code>sndhdr</code></strong></td><td><span class="badge badge-high">High</span></td><td><code>import sndhdr, aifc</code><div class="reason">Imports `sndhdr`; `sndhdr` was removed from the standard library in Python 3.13 (PEP 594).</div></td><td class="links"><a href="https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library" rel="noopener noreferrer">3.13 Release Notes</a><br><a href="https://peps.python.org/pep-0594/#sndhdr" rel="noopener noreferrer">PEP 594</a></td></tr><tr data-module="pipes" data-confidence="medium"><td><code>shadow_case.py:3</code></td><td><strong><code>pipes</code></strong></td><td><span class="badge badge-med">Medium · shadow risk</span></td><td><code>import pipes</code><div class="reason">Imports `pipes` (removed in Python 3.13 under PEP 594), but a local `pipes.py (or package pipes/)` exists and may shadow the standard library.</div></td><td class="links"><a href="https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library" rel="noopener noreferrer">3.13 Release Notes</a><br><a href="https://peps.python.org/pep-0594/#pipes" rel="noopener noreferrer">PEP 594</a></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card"><h2>Scanner Warnings (2)</h2><ul class="list"><li><code>legacy_net.py:17</code> <span class="badge badge-warn">dynamic_import</span> Unsupported dynamic import `importlib.import_module(...)`; static AST analysis cannot guarantee whether it loads a removed PEP 594 module at runtime.</li><li><code>shadow_case.py:3</code> <span class="badge badge-warn">local_shadowing</span> `import pipes` may resolve to local `pipes.py (or package pipes/)` instead of the removed standard-library module.</li></ul></section>
+  <section class="card"><h2>Catalog Cross-Check Notes (4)</h2><ul class="list"><li><span class="badge badge-note">earlier_removal_excluded</span> <code>asynchat</code> — Listed in PEP 594 Table 1 with removal in Python 3.12 (deprecated in 3.6 (3.0*)); excluded from the Python 3.13 set. (<a href="https://peps.python.org/pep-0594/#asynchat" rel="noopener noreferrer">source</a>)</li><li><span class="badge badge-note">earlier_removal_excluded</span> <code>asyncore</code> — Listed in PEP 594 Table 1 with removal in Python 3.12 (deprecated in 3.6 (3.0*)); excluded from the Python 3.13 set. (<a href="https://peps.python.org/pep-0594/#asyncore" rel="noopener noreferrer">source</a>)</li><li><span class="badge badge-note">earlier_removal_excluded</span> <code>smtpd</code> — Listed in PEP 594 Table 1 with removal in Python 3.12 (deprecated in 3.4.7 , 3.5.4); excluded from the Python 3.13 set. (<a href="https://peps.python.org/pep-0594/#smtpd" rel="noopener noreferrer">source</a>)</li><li><span class="badge badge-note">private_companion_extension</span> <code>_crypt</code> — Mentioned alongside public module removals in Python 3.13 What&#x27;s New as a private C extension; not listed as a separate row in PEP 594 Table 1. (<a href="https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library" rel="noopener noreferrer">source</a>)</li></ul></section>
+
+  <section class="card">
+    <h2>Catalog Provenance</h2>
+    <ul class="list"><li><strong>pep_594</strong> · <a href="https://peps.python.org/pep-0594/" rel="noopener noreferrer">https://peps.python.org/pep-0594/</a> · fetched 2026-12-29T15:27:00Z · sha256 <code>50e541d9d19d</code></li><li><strong>whatsnew_313</strong> · <a href="https://docs.python.org/3.13/whatsnew/3.13.html" rel="noopener noreferrer">https://docs.python.org/3.13/whatsnew/3.13.html</a> · fetched 2026-12-29T15:27:00Z · sha256 <code>4431d7297df9</code></li></ul>
+    <footer>Upgrade Atlas is a targeted PEP 594 migration checker for Python 3.12 → 3.13. It does not certify complete Python 3.13 compatibility, third-party wheel support, or dynamic runtime imports.</footer>
+  </section>
+</div>
+<script>
+(function() {
+  const q = document.getElementById('q');
+  const mod = document.getElementById('modFilter');
+  const conf = document.getElementById('confFilter');
+  const rows = Array.from(document.querySelectorAll('#rows tr[data-module]'));
+  function apply() {
+    const term = (q.value || '').toLowerCase();
+    const m = mod.value;
+    const c = conf.value;
+    for (const tr of rows) {
+      const okMod = !m || tr.dataset.module === m;
+      const okConf = !c || tr.dataset.confidence === c;
+      const okText = !term || tr.textContent.toLowerCase().includes(term);
+      tr.style.display = (okMod && okConf && okText) ? '' : 'none';
+    }
+  }
+  q.addEventListener('input', apply);
+  mod.addEventListener('change', apply);
+  conf.addEventListener('change', apply);
+})();
+</script>
+</body>
+</html>

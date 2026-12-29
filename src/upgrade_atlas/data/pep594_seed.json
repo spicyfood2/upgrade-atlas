@@ -1,0 +1,253 @@
+{
+  "schema_version": 1,
+  "generated_from": "Live parse of official Python 3.13 What's New and PEP 594 Table 1",
+  "sources": {
+    "whatsnew_313": {
+      "url": "https://docs.python.org/3.13/whatsnew/3.13.html",
+      "fetched_utc": "2026-12-29T15:27:00Z",
+      "content_sha256": "4431d7297df99c85261c6f8eed9f55024be5cf5898f2b291ea8767a5e2a18717"
+    },
+    "pep_594": {
+      "url": "https://peps.python.org/pep-0594/",
+      "fetched_utc": "2026-12-29T15:27:00Z",
+      "content_sha256": "50e541d9d19dd1ed46531e9596174efe9030cb66cf8ac186f13cce50b7eb394d"
+    }
+  },
+  "records": [
+    {
+      "module_name": "aifc",
+      "deprecated_in": "3.11 (3.0*)",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "aifc",
+      "pep_url": "https://peps.python.org/pep-0594/#aifc",
+      "summary_fact": "Deprecated in Python 3.11 (3.0*) and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "audioop",
+      "deprecated_in": "3.11 (3.0*)",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "audioop",
+      "pep_url": "https://peps.python.org/pep-0594/#audioop",
+      "summary_fact": "Deprecated in Python 3.11 (3.0*) and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "cgi",
+      "deprecated_in": "3.11 (2.0**)",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "cgi",
+      "pep_url": "https://peps.python.org/pep-0594/#cgi",
+      "summary_fact": "Deprecated in Python 3.11 (2.0**) and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "cgitb",
+      "deprecated_in": "3.11 (2.0**)",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "cgitb",
+      "pep_url": "https://peps.python.org/pep-0594/#cgitb",
+      "summary_fact": "Deprecated in Python 3.11 (2.0**) and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "chunk",
+      "deprecated_in": "3.11",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "chunk",
+      "pep_url": "https://peps.python.org/pep-0594/#chunk",
+      "summary_fact": "Deprecated in Python 3.11 and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "crypt",
+      "deprecated_in": "3.11",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "crypt",
+      "pep_url": "https://peps.python.org/pep-0594/#crypt",
+      "summary_fact": "Deprecated in Python 3.11 and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "imghdr",
+      "deprecated_in": "3.11",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "imghdr",
+      "pep_url": "https://peps.python.org/pep-0594/#imghdr",
+      "summary_fact": "Deprecated in Python 3.11 and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "mailcap",
+      "deprecated_in": "3.11",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "mailcap",
+      "pep_url": "https://peps.python.org/pep-0594/#mailcap",
+      "summary_fact": "Deprecated in Python 3.11 and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "msilib",
+      "deprecated_in": "3.11",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "msilib",
+      "pep_url": "https://peps.python.org/pep-0594/#msilib",
+      "summary_fact": "Deprecated in Python 3.11 and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "nis",
+      "deprecated_in": "3.11 (3.0*)",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "nis",
+      "pep_url": "https://peps.python.org/pep-0594/#nis",
+      "summary_fact": "Deprecated in Python 3.11 (3.0*) and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "nntplib",
+      "deprecated_in": "3.11",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "nntplib",
+      "pep_url": "https://peps.python.org/pep-0594/#nntplib",
+      "summary_fact": "Deprecated in Python 3.11 and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "ossaudiodev",
+      "deprecated_in": "3.11",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "ossaudiodev",
+      "pep_url": "https://peps.python.org/pep-0594/#ossaudiodev",
+      "summary_fact": "Deprecated in Python 3.11 and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "pipes",
+      "deprecated_in": "3.11",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "pipes",
+      "pep_url": "https://peps.python.org/pep-0594/#pipes",
+      "summary_fact": "Deprecated in Python 3.11 and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "sndhdr",
+      "deprecated_in": "3.11",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "sndhdr",
+      "pep_url": "https://peps.python.org/pep-0594/#sndhdr",
+      "summary_fact": "Deprecated in Python 3.11 and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "spwd",
+      "deprecated_in": "3.11",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "spwd",
+      "pep_url": "https://peps.python.org/pep-0594/#spwd",
+      "summary_fact": "Deprecated in Python 3.11 and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "sunau",
+      "deprecated_in": "3.11 (3.0*)",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "sunau",
+      "pep_url": "https://peps.python.org/pep-0594/#sunau",
+      "summary_fact": "Deprecated in Python 3.11 (3.0*) and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "telnetlib",
+      "deprecated_in": "3.11 (3.0*)",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "telnetlib",
+      "pep_url": "https://peps.python.org/pep-0594/#telnetlib",
+      "summary_fact": "Deprecated in Python 3.11 (3.0*) and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "uu",
+      "deprecated_in": "3.11",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "uu-and-the-uu-encoding",
+      "pep_url": "https://peps.python.org/pep-0594/#uu-and-the-uu-encoding",
+      "summary_fact": "Deprecated in Python 3.11 and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    },
+    {
+      "module_name": "xdrlib",
+      "deprecated_in": "3.11",
+      "removed_in": "3.13",
+      "whatsnew_anchor": "pep-594-remove-dead-batteries-from-the-standard-library",
+      "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library",
+      "pep_anchor": "xdrlib",
+      "pep_url": "https://peps.python.org/pep-0594/#xdrlib",
+      "summary_fact": "Deprecated in Python 3.11 and removed in Python 3.13 under PEP 594.",
+      "verified_in_both": true
+    }
+  ],
+  "notes": [
+    {
+      "category": "earlier_removal_excluded",
+      "module_name": "asynchat",
+      "detail": "Listed in PEP 594 Table 1 with removal in Python 3.12 (deprecated in 3.6 (3.0*)); excluded from the Python 3.13 set.",
+      "source_url": "https://peps.python.org/pep-0594/#asynchat"
+    },
+    {
+      "category": "earlier_removal_excluded",
+      "module_name": "asyncore",
+      "detail": "Listed in PEP 594 Table 1 with removal in Python 3.12 (deprecated in 3.6 (3.0*)); excluded from the Python 3.13 set.",
+      "source_url": "https://peps.python.org/pep-0594/#asyncore"
+    },
+    {
+      "category": "earlier_removal_excluded",
+      "module_name": "smtpd",
+      "detail": "Listed in PEP 594 Table 1 with removal in Python 3.12 (deprecated in 3.4.7 , 3.5.4); excluded from the Python 3.13 set.",
+      "source_url": "https://peps.python.org/pep-0594/#smtpd"
+    },
+    {
+      "category": "private_companion_extension",
+      "module_name": "_crypt",
+      "detail": "Mentioned alongside public module removals in Python 3.13 What's New as a private C extension; not listed as a separate row in PEP 594 Table 1.",
+      "source_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library"
+    }
+  ]
+}

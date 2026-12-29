@@ -1,0 +1,93 @@
+"""Offline tests for HTML escaping, report generation, and CLI commands."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from upgrade_atlas.cli import main
+from upgrade_atlas.db import connect_db, get_removal_map, load_reviewed_seed
+from upgrade_atlas.reporter import format_html_report
+from upgrade_atlas.scanner import scan_path
+
+
+def test_html_report_escapes_filenames_and_excerpts_and_hides_absolute_paths(
+    tmp_path: Path,
+) -> None:
+    target = tmp_path / "xss_proj"
+    target.mkdir()
+    # Special characters valid in filenames on Windows/POSIX plus XSS payload in source comment.
+    tricky = target / "check&'sample'.py"
+    tricky.write_text(
+        "import imghdr  # <script>alert('xss')</script> & <b>tag</b>\n",
+        encoding="utf-8",
+    )
+
+    conn = connect_db(":memory:")
+    try:
+        load_reviewed_seed(conn)
+        catalog = get_removal_map(conn)
+    finally:
+        conn.close()
+
+    result = scan_path(target, catalog)
+    html_out = format_html_report(result, catalog_size=len(catalog))
+
+    assert "<script>alert('xss')</script>" not in html_out
+    assert "&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;" in html_out
+    assert "check&amp;&#x27;sample&#x27;.py" in html_out
+    assert str(tmp_path) not in html_out
+    assert "<svg " in html_out
+
+
+def test_cli_scan_exit_codes_and_search_and_demo(tmp_path: Path, capsys) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    db_path = tmp_path / "cli_catalog.sqlite3"
+    out_dir = tmp_path / "out"
+
+    # 1. Affected sample returns exit code 2 and produces HTML + JSON reports.
+    rc_affected = main(
+        [
+            "scan",
+            str(repo_root / "examples" / "sample"),
+            "--target",
+            "3.13",
+            "--output",
+            str(out_dir),
+            "--db",
+            str(db_path),
+        ]
+    )
+    assert rc_affected == 2
+    assert (out_dir / "report.html").is_file()
+    report_json = json.loads((out_dir / "report.json").read_text(encoding="utf-8"))
+    assert report_json["catalog_size"] == 19
+    assert report_json["scan"]["findings_count"] >= 6
+
+    # 2. Clean control sample returns exit code 0 with zero findings.
+    rc_clean = main(
+        [
+            "scan",
+            str(repo_root / "examples" / "clean_sample"),
+            "--target",
+            "3.13",
+            "--db",
+            str(db_path),
+        ]
+    )
+    assert rc_clean == 0
+
+    # 3. Search command returns official links for imghdr.
+    capsys.readouterr()
+    rc_search = main(["search", "imghdr", "--db", str(db_path)])
+    captured = capsys.readouterr().out
+    assert rc_search == 0
+    assert "imghdr" in captured
+    assert "https://peps.python.org/pep-0594/#imghdr" in captured
+
+    # 4. Demo command runs cleanly and returns 0.
+    demo_out = tmp_path / "demo_out"
+    rc_demo = main(["demo", "--output", str(demo_out)])
+    assert rc_demo == 0
+    assert (demo_out / "report.html").is_file()
+    assert (demo_out / "report.json").is_file()

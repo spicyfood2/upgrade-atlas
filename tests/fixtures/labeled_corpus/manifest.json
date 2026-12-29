@@ -1,0 +1,24 @@
+{
+  "description": "Manually labeled tiny evaluation corpus (7 files) for Upgrade Atlas static AST verification.",
+  "expected_true_stdlib_removals": [
+    { "file": "affected_aliases.py", "line": 3, "module": "imghdr" },
+    { "file": "affected_aliases.py", "line": 4, "module": "sndhdr" },
+    { "file": "affected_aliases.py", "line": 4, "module": "sunau" },
+    { "file": "affected_from.py", "line": 3, "module": "cgi" },
+    { "file": "affected_from.py", "line": 4, "module": "aifc" },
+    { "file": "affected_from.py", "line": 5, "module": "xdrlib" }
+  ],
+  "instructive_false_positive_risks": [
+    {
+      "file": "shadow_risk.py",
+      "line": 3,
+      "module": "pipes",
+      "reason": "Local sibling pipes.py exists; static AST flags it at medium confidence with a local_shadowing warning rather than silently assuming sys.path order."
+    }
+  ],
+  "expected_warnings": [
+    { "file": "shadow_risk.py", "kind": "local_shadowing" },
+    { "file": "syntax_broken.py", "kind": "syntax_error" },
+    { "file": "dynamic_case.py", "kind": "dynamic_import" }
+  ]
+}

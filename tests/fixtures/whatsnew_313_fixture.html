@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Synthetic What's New 3.13 Structural Fixture</title></head>
+<body>
+<section id="summary-release-highlights">
+  <h2>Summary – Release highlights</h2>
+  <ul class="simple">
+    <li><p><a href="#whatsnew313-pep594">PEP 594</a>: 19 modules removed:
+      <code class="xref py py-mod">aifc</code>,
+      <code class="xref py py-mod">imghdr</code>,
+      <code class="xref py py-mod">cgi</code>.
+    </p></li>
+  </ul>
+</section>
+<section id="removed-modules-and-apis">
+  <h2>Removed Modules And APIs</h2>
+  <section id="pep-594-remove-dead-batteries-from-the-standard-library">
+    <span id="whatsnew313-pep594"></span>
+    <h3>PEP 594: Remove "dead batteries" from the standard library</h3>
+    <p>PEP 594 removed 19 modules in Python 3.13:</p>
+    <ul>
+      <li><p><code class="xref py py-mod"><span class="pre">aifc</span></code></p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">audioop</span></code></p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">chunk</span></code></p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">cgi</span></code> and <code class="xref py py-mod"><span class="pre">cgitb</span></code></p>
+        <ul><li><p>Mentioning <code class="xref py py-mod"><span class="pre">email</span></code> as a nested note must not count as removed.</p></li></ul>
+      </li>
+      <li><p><code class="xref py py-mod"><span class="pre">crypt</span></code> and the private <code class="xref py py-mod"><span class="pre">_crypt</span></code> extension. The <code class="xref py py-mod"><span class="pre">hashlib</span></code> module stays.</p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">imghdr</span></code>: replaced externally.</p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">mailcap</span></code>: Use <code class="xref py py-mod"><span class="pre">mimetypes</span></code> instead.</p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">msilib</span></code></p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">nis</span></code></p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">nntplib</span></code>: removed.</p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">ossaudiodev</span></code>: removed.</p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">pipes</span></code>: Use <code class="xref py py-mod"><span class="pre">subprocess</span></code> instead.</p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">sndhdr</span></code>: removed.</p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">spwd</span></code>: removed.</p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">sunau</span></code></p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">telnetlib</span></code>, removed.</p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">uu</span></code>: Use <code class="xref py py-mod"><span class="pre">base64</span></code> instead.</p></li>
+      <li><p><code class="xref py py-mod"><span class="pre">xdrlib</span></code></p></li>
+    </ul>
+  </section>
+</section>
+</body>
+</html>
