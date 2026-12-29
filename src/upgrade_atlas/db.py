@@ -87,6 +87,9 @@ CREATE INDEX IF NOT EXISTS idx_removal_records_release_mod
 CREATE INDEX IF NOT EXISTS idx_scan_findings_run
     ON scan_findings (scan_run_id);
 
+CREATE INDEX IF NOT EXISTS idx_scan_findings_run_record
+    ON scan_findings (scan_run_id, removal_record_id);
+
 CREATE INDEX IF NOT EXISTS idx_scan_findings_module
     ON scan_findings (module_name);
 """
@@ -225,8 +228,13 @@ def import_catalog(
                 ),
             )
 
+        conn.execute("DELETE FROM crosscheck_notes")
         for note in catalog.notes:
-            snap_id = wn_snap_id if "whatsnew" in note.source_url else pep_snap_id
+            snap_id = (
+                wn_snap_id
+                if note.category in ("private_companion_extension", "discrepancy_whatsnew_only")
+                else pep_snap_id
+            )
             conn.execute(
                 """
                 INSERT INTO crosscheck_notes (category, module_name, detail, source_url, snapshot_id)
@@ -337,16 +345,20 @@ def get_removal_map(
 
 
 def search_removals(conn: sqlite3.Connection, query: str) -> list[RemovalRecord]:
-    """Parameterized case-insensitive substring search over removal_records."""
-    pattern = f"%{query.strip()}%"
+    """Parameterized case-insensitive substring search with escaped LIKE wildcards."""
+    cleaned = query.strip()
+    if not cleaned:
+        return []
+    escaped = cleaned.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    pattern = f"%{escaped}%"
     rows = conn.execute(
         """
         SELECT module_name, deprecated_in, removed_in,
                whatsnew_anchor, whatsnew_url, pep_anchor, pep_url,
                summary_fact, verified_in_both
         FROM removal_records
-        WHERE LOWER(module_name) LIKE LOWER(?)
-           OR LOWER(summary_fact) LIKE LOWER(?)
+        WHERE LOWER(module_name) LIKE LOWER(?) ESCAPE '\\'
+           OR LOWER(summary_fact) LIKE LOWER(?) ESCAPE '\\'
         ORDER BY module_name
         """,
         (pattern, pattern),
@@ -388,17 +400,17 @@ def get_crosscheck_notes(conn: sqlite3.Connection) -> list[CrossCheckNote]:
 
 
 def get_latest_snapshots(conn: sqlite3.Connection) -> list[SnapshotInfo]:
-    """Return the latest snapshot metadata per source_kind."""
+    """Return the most recently fetched snapshot metadata per source_kind."""
     rows = conn.execute(
         """
-        SELECT s.source_kind, s.url, s.fetched_utc, s.content_sha256
-        FROM source_snapshots s
-        INNER JOIN (
-            SELECT source_kind, MAX(id) AS max_id
+        SELECT source_kind, url, fetched_utc, content_sha256
+        FROM (
+            SELECT source_kind, url, fetched_utc, content_sha256,
+                   ROW_NUMBER() OVER (PARTITION BY source_kind ORDER BY fetched_utc DESC, id DESC) AS rn
             FROM source_snapshots
-            GROUP BY source_kind
-        ) latest ON s.id = latest.max_id
-        ORDER BY s.source_kind
+        )
+        WHERE rn = 1
+        ORDER BY source_kind
         """
     ).fetchall()
     return [
@@ -424,6 +436,13 @@ def record_scan_summary(
     """Persist one scan run and its linked findings in a single transaction."""
     finding_list = list(findings)
     with conn:
+        id_rows = conn.execute(
+            "SELECT id, module_name FROM removal_records WHERE removed_in = ?",
+            (target_release,),
+        ).fetchall()
+        record_ids = {str(r["module_name"]): int(r["id"]) for r in id_rows}
+        persisted = [item for item in finding_list if str(item["module"]) in record_ids]
+
         cur = conn.execute(
             """
             INSERT INTO scan_runs (
@@ -437,18 +456,12 @@ def record_scan_summary(
                 target_release,
                 root_label,
                 files_scanned,
-                len(finding_list),
+                len(persisted),
                 warnings_count,
             ),
         )
         run_id = int(cur.lastrowid)
-        for item in finding_list:
-            rec_row = conn.execute(
-                "SELECT id FROM removal_records WHERE module_name = ? AND removed_in = ?",
-                (item["module"], target_release),
-            ).fetchone()
-            if rec_row is None:
-                continue
+        for item in persisted:
             conn.execute(
                 """
                 INSERT INTO scan_findings (
@@ -460,7 +473,7 @@ def record_scan_summary(
                 """,
                 (
                     run_id,
-                    int(rec_row["id"]),
+                    record_ids[str(item["module"])],
                     str(item["file"]),
                     int(item["line"]),
                     str(item["module"]),

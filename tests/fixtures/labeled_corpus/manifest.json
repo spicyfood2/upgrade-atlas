@@ -1,5 +1,5 @@
 {
-  "description": "Manually labeled tiny evaluation corpus (7 files) for Upgrade Atlas static AST verification.",
+  "description": "Manually labeled tiny evaluation corpus (10 synthetic Python files) for Upgrade Atlas static AST verification.",
   "expected_true_stdlib_removals": [
     { "file": "affected_aliases.py", "line": 3, "module": "imghdr" },
     { "file": "affected_aliases.py", "line": 4, "module": "sndhdr" },

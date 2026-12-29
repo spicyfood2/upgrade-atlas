@@ -8,6 +8,7 @@ filesystem paths are never exposed in reports or CLI output.
 from __future__ import annotations
 
 import ast
+import tokenize
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
@@ -117,7 +118,7 @@ def _is_ignored_dir(dir_path: Path) -> bool:
     return False
 
 
-def collect_python_files(target: Path) -> tuple[Path, list[Path]]:
+def collect_python_files(target: Path) -> tuple[Path, list[Path], list[ScanWarning]]:
     """Collect explicitly selected Python files while skipping virtual environments."""
     if not target.exists():
         raise FileNotFoundError(f"Scan target does not exist: {target.name}")
@@ -125,12 +126,26 @@ def collect_python_files(target: Path) -> tuple[Path, list[Path]]:
     if target.is_file():
         if target.suffix != ".py":
             raise ValueError(f"Selected file is not a Python (.py) file: {target.name}")
-        return target.parent, [target]
+        return target.parent, [target], []
 
     files: list[Path] = []
+    walk_warnings: list[ScanWarning] = []
 
     def _walk(current: Path) -> None:
-        for entry in sorted(current.iterdir(), key=lambda p: p.name):
+        try:
+            entries = sorted(current.iterdir(), key=lambda p: p.name)
+        except OSError as exc:
+            rel_dir = "." if current == target else current.relative_to(target).as_posix()
+            walk_warnings.append(
+                ScanWarning(
+                    file=rel_dir,
+                    line=None,
+                    kind="read_error",
+                    message=f"Skipped unreadable directory: {type(exc).__name__}",
+                )
+            )
+            return
+        for entry in entries:
             if entry.is_symlink():
                 continue
             if entry.is_dir():
@@ -141,10 +156,15 @@ def collect_python_files(target: Path) -> tuple[Path, list[Path]]:
                 files.append(entry)
 
     _walk(target)
-    return target, files
+    return target, files, walk_warnings
 
 
-def _index_local_modules(root: Path, py_files: Iterable[Path]) -> dict[str, set[str]]:
+def _index_local_modules(
+    root: Path,
+    py_files: Iterable[Path],
+    *,
+    single_file_parent: Path | None = None,
+) -> dict[str, set[str]]:
     """Index local module/package names by parent directory to detect local shadowing."""
     by_dir: dict[str, set[str]] = {}
     for file_path in py_files:
@@ -156,6 +176,19 @@ def _index_local_modules(root: Path, py_files: Iterable[Path]) -> dict[str, set[
             by_dir.setdefault(pkg_parent, set()).add(pkg_name)
         elif file_path.stem != "__init__":
             by_dir.setdefault(parent_key, set()).add(file_path.stem)
+
+    if single_file_parent is not None:
+        try:
+            for sibling in single_file_parent.iterdir():
+                if sibling.is_symlink():
+                    continue
+                if sibling.is_file() and sibling.suffix == ".py" and sibling.stem != "__init__":
+                    by_dir.setdefault(".", set()).add(sibling.stem)
+                elif sibling.is_dir() and (sibling / "__init__.py").is_file():
+                    by_dir.setdefault(".", set()).add(sibling.name)
+        except OSError:
+            pass
+
     return by_dir
 
 
@@ -180,14 +213,41 @@ def _source_excerpt(lines: list[str], lineno: int) -> str:
     return ""
 
 
-def _dynamic_import_target(node: ast.Call) -> str | None:
+def _collect_importlib_aliases(tree: ast.AST) -> tuple[set[str], set[str]]:
+    """Track aliases for `importlib`, `builtins`, and `importlib.import_module`."""
+    importlib_names: set[str] = {"importlib"}
+    import_module_names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "importlib":
+                    importlib_names.add(alias.asname or "importlib")
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == "importlib":
+            for alias in node.names:
+                if alias.name == "import_module":
+                    import_module_names.add(alias.asname or "import_module")
+    return importlib_names, import_module_names
+
+
+def _dynamic_import_target(
+    node: ast.Call,
+    importlib_names: set[str],
+    import_module_names: set[str],
+) -> str | None:
     """Identify unsupported dynamic import calls (`__import__`, `importlib.import_module`)."""
     func = node.func
-    if isinstance(func, ast.Name) and func.id == "__import__":
-        return "__import__(...)"
-    if isinstance(func, ast.Attribute) and func.attr == "import_module":
-        if isinstance(func.value, ast.Name) and func.value.id == "importlib":
-            return "importlib.import_module(...)"
+    if isinstance(func, ast.Name):
+        if func.id == "__import__":
+            return "__import__(...)"
+        if func.id in import_module_names:
+            return f"{func.id}(...)"
+    if isinstance(func, ast.Attribute):
+        if func.attr == "import_module" and isinstance(func.value, ast.Name):
+            if func.value.id in importlib_names:
+                return f"{func.value.id}.import_module(...)"
+        if func.attr == "__import__" and isinstance(func.value, ast.Name):
+            if func.value.id == "builtins":
+                return "builtins.__import__(...)"
     return None
 
 
@@ -198,25 +258,30 @@ def scan_path(
     target_release: str = TARGET_RELEASE,
 ) -> ScanResult:
     """Scan a selected Python file or directory tree against the removal catalog."""
-    root, py_files = collect_python_files(target)
-    local_modules = _index_local_modules(root, py_files)
+    root, py_files, walk_warnings = collect_python_files(target)
+    local_modules = _index_local_modules(
+        root,
+        py_files,
+        single_file_parent=target.parent if target.is_file() else None,
+    )
     root_label = target.name or "."
 
     findings: list[Finding] = []
-    warnings: list[ScanWarning] = []
+    warnings: list[ScanWarning] = list(walk_warnings)
 
     for py_file in py_files:
         rel_path = py_file.relative_to(root)
         rel_posix = rel_path.as_posix()
         try:
-            source = py_file.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as exc:
+            with tokenize.open(py_file) as handle:
+                source = handle.read()
+        except (OSError, UnicodeDecodeError, SyntaxError) as exc:
             warnings.append(
                 ScanWarning(
                     file=rel_posix,
                     line=None,
                     kind="read_error",
-                    message=f"Could not read file as UTF-8: {type(exc).__name__}",
+                    message=f"Could not read source file: {type(exc).__name__}",
                 )
             )
             continue
@@ -235,6 +300,7 @@ def scan_path(
             continue
 
         lines = source.splitlines()
+        importlib_names, import_module_names = _collect_importlib_aliases(tree)
 
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -331,7 +397,7 @@ def scan_path(
                 )
 
             elif isinstance(node, ast.Call):
-                dyn = _dynamic_import_target(node)
+                dyn = _dynamic_import_target(node, importlib_names, import_module_names)
                 if dyn is not None:
                     warnings.append(
                         ScanWarning(

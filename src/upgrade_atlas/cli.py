@@ -9,6 +9,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Sequence
@@ -58,6 +59,14 @@ def _resolve_demo_sample_dir() -> Path:
     )
 
 
+class _AtlasArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser subclass exiting with code 1 on usage errors so exit 2 strictly means findings."""
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        self.print_usage(sys.stderr)
+        self.exit(1, f"{self.prog}: error: {message}\n")
+
+
 def _cmd_refresh(args: argparse.Namespace) -> int:
     db_path = Path(args.db)
     cache_dir = Path(args.cache_dir)
@@ -68,23 +77,23 @@ def _cmd_refresh(args: argparse.Namespace) -> int:
             timeout=args.timeout,
         )
         catalog = build_crosschecked_catalog(wn_doc.html, pep_doc.html)
-    except (FetchError, ParseError) as exc:
+        conn = connect_db(db_path)
+        try:
+            imported = import_catalog(conn, catalog, wn_doc, pep_doc)
+        finally:
+            conn.close()
+    except (FetchError, ParseError, sqlite3.Error, OSError, ValueError) as exc:
         print(f"Refresh failed (existing catalog unchanged): {exc}", file=sys.stderr)
         return 1
 
-    conn = connect_db(db_path)
-    try:
-        imported = import_catalog(conn, catalog, wn_doc, pep_doc)
-        print(
-            f"Catalog refreshed in {db_path.name}: {imported} verified Python {TARGET_RELEASE} "
-            f"PEP 594 removals ({catalog.pep594_earlier_count} earlier 3.12 removals excluded)."
-        )
-        if catalog.notes:
-            print(f"Cross-check notes ({len(catalog.notes)}):")
-            for note in catalog.notes:
-                print(f"  - [{note.category}] {note.module_name}: {note.detail}")
-    finally:
-        conn.close()
+    print(
+        f"Catalog refreshed in {db_path.name}: {imported} verified Python {TARGET_RELEASE} "
+        f"PEP 594 removals ({catalog.pep594_earlier_count} earlier 3.12 removals excluded)."
+    )
+    if catalog.notes:
+        print(f"Cross-check notes ({len(catalog.notes)}):")
+        for note in catalog.notes:
+            print(f"  - [{note.category}] {note.module_name}: {note.detail}")
     return 0
 
 
@@ -156,7 +165,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             output_dir=output_dir,
         )
         return code
-    except (FileNotFoundError, ValueError) as exc:
+    except (FileNotFoundError, ValueError, sqlite3.Error, OSError) as exc:
         print(f"Scan error: {exc}", file=sys.stderr)
         return 1
 
@@ -179,19 +188,23 @@ def _cmd_demo(args: argparse.Namespace) -> int:
             output_dir=output_dir,
         )
         return 0 if code in (0, 2) else code
-    except (FileNotFoundError, ValueError) as exc:
+    except (FileNotFoundError, ValueError, sqlite3.Error, OSError) as exc:
         print(f"Demo error: {exc}", file=sys.stderr)
         return 1
 
 
 def _cmd_search(args: argparse.Namespace) -> int:
     db_path = Path(args.db)
-    _ensure_catalog(db_path)
-    conn = connect_db(db_path)
     try:
-        matches = search_removals(conn, args.query)
-    finally:
-        conn.close()
+        _ensure_catalog(db_path)
+        conn = connect_db(db_path)
+        try:
+            matches = search_removals(conn, args.query)
+        finally:
+            conn.close()
+    except (sqlite3.Error, OSError, ValueError) as exc:
+        print(f"Search error: {exc}", file=sys.stderr)
+        return 1
 
     if not matches:
         print(f"No Python {TARGET_RELEASE} PEP 594 removal records matched '{args.query}'.")
@@ -206,7 +219,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _AtlasArgumentParser(
         prog="upgrade-atlas",
         description="Targeted Python 3.12 -> 3.13 migration checker for PEP 594 stdlib removals.",
     )

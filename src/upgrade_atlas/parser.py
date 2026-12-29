@@ -82,7 +82,8 @@ class ParsedCatalog:
 
 
 def _normalize_ws(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip()
+    collapsed = re.sub(r"\s+", " ", text).strip()
+    return re.sub(r"\s+([,.;:])", r"\1", collapsed)
 
 
 def _find_whatsnew_pep594_section(soup: BeautifulSoup) -> tuple[Tag, str]:
@@ -125,12 +126,19 @@ def _extract_subject_modules(paragraph: Tag) -> tuple[list[str], list[str]]:
     private_modules: list[str] = []
 
     for child in paragraph.children:
+        code_tag: Tag | None = None
         if isinstance(child, Tag) and child.name == "code":
-            classes = set(child.get("class") or [])
-            # Accept Sphinx py-mod role or plain code tags inside the subject clause.
+            code_tag = child
+        elif isinstance(child, Tag) and child.name == "a":
+            nested_code = child.find("code")
+            if isinstance(nested_code, Tag):
+                code_tag = nested_code
+
+        if code_tag is not None:
+            classes = set(code_tag.get("class") or [])
             if classes and "py-mod" not in classes and "literal" not in classes:
                 continue
-            token = _normalize_ws(child.get_text())
+            token = _normalize_ws(code_tag.get_text())
             if not MODULE_NAME_RE.match(token):
                 continue
             if token.startswith("_"):
@@ -326,6 +334,7 @@ def build_crosschecked_catalog(
             )
         )
 
+    wn_anchor = wn_entries[0].section_anchor if wn_entries else WHATSNEW_SECTION_IDS[0]
     for priv in private_companions:
         notes.append(
             CrossCheckNote(
@@ -335,7 +344,7 @@ def build_crosschecked_catalog(
                     f"Mentioned alongside public module removals in Python {target_release} What's New "
                     "as a private C extension; not listed as a separate row in PEP 594 Table 1."
                 ),
-                source_url=f"{whatsnew_base_url}#pep-594-remove-dead-batteries-from-the-standard-library",
+                source_url=f"{whatsnew_base_url}#{wn_anchor}",
             )
         )
 

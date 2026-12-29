@@ -91,3 +91,32 @@ def test_cli_scan_exit_codes_and_search_and_demo(tmp_path: Path, capsys) -> None
     assert rc_demo == 0
     assert (demo_out / "report.html").is_file()
     assert (demo_out / "report.json").is_file()
+
+
+def test_cli_invalid_arguments_exit_1_not_2() -> None:
+    import pytest
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(["scan", "--nonexistent-flag"])
+    assert exc_info.value.code == 1
+
+
+def test_reporter_blocks_javascript_urls() -> None:
+    from upgrade_atlas.scanner import Finding, ScanResult
+
+    bad_finding = Finding(
+        file="a.py",
+        line=1,
+        module="imghdr",
+        affected_release="3.13",
+        confidence="high",
+        reason="test",
+        statement="import imghdr",
+        whatsnew_url="javascript:alert(1)",
+        pep_url="data:text/html,bad",
+    )
+    res = ScanResult("sample", "3.13", 1, (bad_finding,), ())
+    html_out = format_html_report(res, catalog_size=19)
+    assert "javascript:alert(1)" not in html_out
+    assert "data:text/html" not in html_out
+    assert 'href="#"' in html_out

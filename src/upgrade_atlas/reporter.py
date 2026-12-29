@@ -6,10 +6,20 @@ import html
 import json
 from collections import Counter
 from typing import Sequence
+from urllib.parse import urlparse
 
 from upgrade_atlas.db import SnapshotInfo
 from upgrade_atlas.parser import CrossCheckNote
 from upgrade_atlas.scanner import ScanResult
+
+
+def _safe_href(url: str) -> str:
+    """Validate HTTP(S) URL scheme before HTML-escaping to block javascript:/data: links."""
+    cleaned = url.strip()
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in ("https", "http") or not parsed.netloc:
+        return "#"
+    return html.escape(cleaned, quote=True)
 
 
 def format_cli_report(
@@ -55,8 +65,8 @@ def format_cli_report(
 
     lines.append("")
     lines.append(
-        "Scope note: Targeted checker for the 19 Python 3.13 PEP 594 stdlib removals only; "
-        "does not certify full Python 3.13 compatibility."
+        f"Scope note: Targeted checker for the {catalog_size} Python {result.target_release} "
+        f"PEP 594 stdlib removals only; does not certify full Python {result.target_release} compatibility."
     )
     return "\n".join(lines)
 
@@ -71,7 +81,10 @@ def format_json_report(
     """Serialize the scan result and catalog provenance as deterministic JSON."""
     payload = {
         "tool": "upgrade-atlas",
-        "scope": "Python 3.12 -> 3.13 PEP 594 removed stdlib modules (19-module group)",
+        "scope": (
+            f"Python 3.12 -> {result.target_release} PEP 594 removed stdlib modules "
+            f"({catalog_size}-module group)"
+        ),
         "catalog_size": catalog_size,
         "snapshots": [
             {
@@ -174,8 +187,8 @@ def format_html_report(
             f'<td><span class="badge {badge_cls}">{badge_lbl}</span></td>'
             f'<td><code>{html.escape(f.statement)}</code><div class="reason">{html.escape(f.reason)}</div></td>'
             f'<td class="links">'
-            f'<a href="{html.escape(f.whatsnew_url, quote=True)}" rel="noopener noreferrer">3.13 Release Notes</a><br>'
-            f'<a href="{html.escape(f.pep_url, quote=True)}" rel="noopener noreferrer">PEP 594</a>'
+            f'<a href="{_safe_href(f.whatsnew_url)}" rel="noopener noreferrer">3.13 Release Notes</a><br>'
+            f'<a href="{_safe_href(f.pep_url)}" rel="noopener noreferrer">PEP 594</a>'
             f"</td>"
             f"</tr>"
         )
@@ -201,7 +214,7 @@ def format_html_report(
     note_items = "".join(
         f'<li><span class="badge badge-note">{html.escape(n.category)}</span> '
         f'<code>{html.escape(n.module_name)}</code> — {html.escape(n.detail)} '
-        f'(<a href="{html.escape(n.source_url, quote=True)}" rel="noopener noreferrer">source</a>)</li>'
+        f'(<a href="{_safe_href(n.source_url)}" rel="noopener noreferrer">source</a>)</li>'
         for n in notes
     )
     notes_block = (
@@ -213,7 +226,7 @@ def format_html_report(
 
     snap_items = "".join(
         f"<li><strong>{html.escape(s.source_kind)}</strong> · "
-        f'<a href="{html.escape(s.url, quote=True)}" rel="noopener noreferrer">{html.escape(s.url)}</a> · '
+        f'<a href="{_safe_href(s.url)}" rel="noopener noreferrer">{html.escape(s.url)}</a> · '
         f"fetched {html.escape(s.fetched_utc)} · sha256 <code>{html.escape(s.content_sha256[:12])}</code></li>"
         for s in snapshots
     )

@@ -69,6 +69,9 @@ CREATE INDEX IF NOT EXISTS idx_removal_records_release_mod
 CREATE INDEX IF NOT EXISTS idx_scan_findings_run
     ON scan_findings (scan_run_id);
 
+CREATE INDEX IF NOT EXISTS idx_scan_findings_run_record
+    ON scan_findings (scan_run_id, removal_record_id);
+
 CREATE INDEX IF NOT EXISTS idx_scan_findings_module
     ON scan_findings (module_name);
 

@@ -142,5 +142,70 @@ def test_parameterized_search_and_scan_persistence(tmp_path: Path) -> None:
         assert row["module_name"] == "imghdr"
         assert row["relative_path"] == "app.py"
         assert row["line_number"] == 1
+
+        # Escaped LIKE wildcards: `_` and `%` do not match arbitrary modules.
+        assert search_removals(conn, "_") == []
+        assert search_removals(conn, "%") == []
+        assert search_removals(conn, "   ") == []
+
+        # Execute the documented analytical SQL query from docs/schema.sql against real data.
+        agg = conn.execute(
+            """
+            SELECT
+                r.module_name,
+                COUNT(f.id) AS occurrences,
+                SUM(CASE WHEN f.confidence = 'medium' THEN 1 ELSE 0 END) AS shadow_risk_count,
+                r.pep_url
+            FROM scan_findings AS f
+            JOIN removal_records AS r ON r.id = f.removal_record_id
+            WHERE f.scan_run_id = (SELECT MAX(id) FROM scan_runs)
+            GROUP BY r.module_name, r.pep_url
+            ORDER BY occurrences DESC, r.module_name ASC
+            """
+        ).fetchall()
+        assert len(agg) == 1
+        assert agg[0]["module_name"] == "imghdr"
+        assert agg[0]["occurrences"] == 1
     finally:
         conn.close()
+
+
+def test_stale_crosscheck_notes_are_pruned_on_clean_refresh(tmp_path: Path) -> None:
+    db_path = tmp_path / "refresh.sqlite3"
+    wn_doc, pep_doc = _fixture_docs()
+    dup_html = (FIXTURES / "duplicated_whatsnew.html").read_text(encoding="utf-8")
+    partial_doc = FetchedDocument(
+        source_kind="whatsnew_313",
+        url=WHATSNEW_313_URL,
+        fetched_utc="2026-12-28T00:00:00Z",
+        content_sha256=sha256_text(dup_html),
+        html=dup_html,
+    )
+    partial_catalog = build_crosschecked_catalog(dup_html, pep_doc.html)
+    full_catalog = build_crosschecked_catalog(wn_doc.html, pep_doc.html)
+
+    conn = connect_db(db_path)
+    try:
+        import_catalog(conn, partial_catalog, partial_doc, pep_doc)
+        assert any(n.category == "discrepancy_pep_only" for n in get_crosscheck_notes(conn))
+
+        import_catalog(conn, full_catalog, wn_doc, pep_doc)
+        notes = get_crosscheck_notes(conn)
+        assert not any(n.category == "discrepancy_pep_only" for n in notes)
+        assert len(notes) == 4
+    finally:
+        conn.close()
+
+
+def test_schema_sql_matches_docs_schema_file() -> None:
+    from upgrade_atlas.db import SCHEMA_SQL
+
+    docs_sql = (Path(__file__).resolve().parents[1] / "docs" / "schema.sql").read_text(
+        encoding="utf-8"
+    )
+    ddl_part = docs_sql.split("-- Example practical query:")[0]
+    # Strip leading comment line from docs/schema.sql before comparing DDL.
+    ddl_clean = "\n".join(
+        line for line in ddl_part.splitlines() if not line.strip().startswith("--")
+    ).strip()
+    assert ddl_clean == SCHEMA_SQL.strip()

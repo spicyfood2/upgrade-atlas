@@ -1,16 +1,18 @@
 """Isolated HTTP fetcher for official Python documentation sources.
 
 Only allows the explicitly configured Python 3.13 release notes and PEP 594 URLs,
-uses a descriptive User-Agent, sensible timeouts, bounded retries, and an optional
-local disk cache so network I/O stays completely separated from HTML parsing.
+restricts HTTP redirects to allowlisted HTTPS hosts, caps response size, verifies
+cache SHA-256 integrity, and separates network I/O completely from HTML parsing.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -20,17 +22,33 @@ from typing import Callable
 from upgrade_atlas import PEP_594_URL, WHATSNEW_313_URL, __version__
 
 ALLOWED_URLS: frozenset[str] = frozenset({WHATSNEW_313_URL, PEP_594_URL})
+ALLOWED_HOSTS: frozenset[str] = frozenset({"docs.python.org", "peps.python.org"})
 USER_AGENT = (
     f"UpgradeAtlas/{__version__} "
     "(targeted Python 3.13 PEP 594 migration checker; +https://github.com/spicyfood2/upgrade-atlas)"
 )
 DEFAULT_TIMEOUT_SECONDS = 15.0
+MAX_TIMEOUT_SECONDS = 120.0
 DEFAULT_MAX_RETRIES = 2
 DEFAULT_CACHE_TTL_SECONDS = 3600
+MAX_RESPONSE_BYTES = 10 * 1024 * 1024  # 10 MiB safety bound
 
 
 class FetchError(RuntimeError):
     """Raised when an official source cannot be fetched safely."""
+
+
+class _AllowlistedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Reject any HTTP redirect that leaves the allowlisted HTTPS documentation hosts."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+        parsed = urllib.parse.urlparse(newurl)
+        if parsed.scheme != "https" or parsed.hostname not in ALLOWED_HOSTS:
+            raise FetchError(f"Blocked redirect outside allowlisted HTTPS hosts: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_SAFE_OPENER = urllib.request.build_opener(_AllowlistedRedirectHandler())
 
 
 @dataclass(frozen=True)
@@ -50,6 +68,14 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _validate_timeout(timeout: float) -> float:
+    if not isinstance(timeout, (int, float)) or not math.isfinite(timeout):
+        raise FetchError(f"Timeout must be a finite number (got {timeout!r}).")
+    if timeout <= 0 or timeout > MAX_TIMEOUT_SECONDS:
+        raise FetchError(f"Timeout must be in (0, {MAX_TIMEOUT_SECONDS}] seconds (got {timeout}).")
+    return float(timeout)
+
+
 def _cache_paths(cache_dir: Path, url: str) -> tuple[Path, Path]:
     key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:16]
     return cache_dir / f"{key}.html", cache_dir / f"{key}.meta.json"
@@ -66,14 +92,18 @@ def _read_cache(
         return None
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        if meta.get("url") != url:
+            return None
         fetched_utc = str(meta["fetched_utc"])
         fetched_dt = datetime.fromisoformat(fetched_utc.replace("Z", "+00:00"))
         age = (datetime.now(timezone.utc) - fetched_dt).total_seconds()
-        if age > ttl_seconds:
+        if age < 0 or age > ttl_seconds:
             return None
         html = html_path.read_text(encoding="utf-8")
-        digest = sha256_text(html)
         if not html.strip():
+            return None
+        digest = sha256_text(html)
+        if meta.get("content_sha256") != digest:
             return None
         return FetchedDocument(
             source_kind=source_kind,
@@ -90,14 +120,18 @@ def _read_cache(
 def _write_cache(cache_dir: Path, doc: FetchedDocument) -> None:
     cache_dir.mkdir(parents=True, exist_ok=True)
     html_path, meta_path = _cache_paths(cache_dir, doc.url)
-    html_path.write_text(doc.html, encoding="utf-8")
+    tmp_html = html_path.with_suffix(".html.tmp")
+    tmp_meta = meta_path.with_suffix(".meta.json.tmp")
     meta = {
         "source_kind": doc.source_kind,
         "url": doc.url,
         "fetched_utc": doc.fetched_utc,
         "content_sha256": doc.content_sha256,
     }
-    meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    tmp_html.write_text(doc.html, encoding="utf-8")
+    tmp_html.replace(html_path)
+    tmp_meta.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    tmp_meta.replace(meta_path)
 
 
 def fetch_official_document(
@@ -114,13 +148,14 @@ def fetch_official_document(
     """Fetch one allowlisted Python documentation URL with bounded retry and caching."""
     if url not in ALLOWED_URLS:
         raise FetchError(f"URL is outside the allowed official documentation list: {url}")
+    safe_timeout = _validate_timeout(timeout)
 
     if use_cache and cache_dir is not None:
         cached = _read_cache(cache_dir, url, source_kind, ttl_seconds)
         if cached is not None:
             return cached
 
-    http_open = opener or urllib.request.urlopen
+    http_open = opener or _SAFE_OPENER.open
     last_error: Exception | None = None
 
     for attempt in range(max_retries + 1):
@@ -132,11 +167,21 @@ def fetch_official_document(
             },
         )
         try:
-            with http_open(req, timeout=timeout) as response:  # type: ignore[operator]
+            with http_open(req, timeout=safe_timeout) as response:  # type: ignore[operator]
                 status = getattr(response, "status", 200)
+                if 400 <= status < 500:
+                    raise FetchError(f"HTTP {status} while fetching {url}")
                 if status != 200:
-                    raise FetchError(f"Unexpected HTTP status {status} for {url}")
-                raw = response.read()
+                    raise OSError(f"Unexpected HTTP status {status} for {url}")
+                geturl = getattr(response, "geturl", None)
+                if callable(geturl):
+                    final_url = str(geturl())
+                    parsed = urllib.parse.urlparse(final_url)
+                    if parsed.scheme != "https" or parsed.hostname not in ALLOWED_HOSTS:
+                        raise FetchError(f"Blocked response from non-allowlisted host: {final_url}")
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+                if len(raw) > MAX_RESPONSE_BYTES:
+                    raise FetchError(f"Response from {url} exceeded {MAX_RESPONSE_BYTES} byte limit.")
             html = raw.decode("utf-8", errors="replace")
             if not html.strip() or "<html" not in html.lower():
                 raise FetchError(f"Response from {url} was empty or not valid HTML.")
@@ -153,10 +198,11 @@ def fetch_official_document(
             return doc
         except urllib.error.HTTPError as exc:
             last_error = exc
-            # Do not retry client errors (e.g., 403/404) or evade blocks.
             if 400 <= exc.code < 500:
                 raise FetchError(f"HTTP {exc.code} while fetching {url}") from exc
-        except (urllib.error.URLError, TimeoutError, OSError, FetchError) as exc:
+        except FetchError:
+            raise
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last_error = exc
 
         if attempt < max_retries:

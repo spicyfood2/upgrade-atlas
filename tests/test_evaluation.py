@@ -34,6 +34,7 @@ def test_labeled_corpus_evaluation_metrics() -> None:
         conn.close()
 
     result = scan_path(CORPUS_DIR, catalog)
+    assert result.files_scanned == 10
     observed_all = {(f.file, f.line, f.module) for f in result.findings}
     observed_high = {(f.file, f.line, f.module) for f in result.findings if f.confidence == "high"}
 

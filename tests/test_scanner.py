@@ -99,3 +99,23 @@ def test_scanner_never_executes_scanned_code(tmp_path: Path) -> None:
     result = scan_path(target, _load_catalog())
     assert len(result.findings) == 1
     assert not sentinel.exists()
+
+
+def test_scanner_single_file_shadowing_and_importlib_aliases(tmp_path: Path) -> None:
+    target = tmp_path / "proj"
+    target.mkdir()
+    (target / "pipes.py").write_text("def helper(): return 1\n", encoding="utf-8")
+    single = target / "consumer.py"
+    single.write_text(
+        "import pipes\n"
+        "from importlib import import_module as load_mod\n"
+        "load_mod('imghdr')\n",
+        encoding="utf-8",
+    )
+
+    result = scan_path(single, _load_catalog())
+    assert len(result.findings) == 1
+    assert result.findings[0].confidence == "medium"
+    assert result.findings[0].shadowed_by is not None
+    kinds = {w.kind for w in result.warnings}
+    assert {"local_shadowing", "dynamic_import"} <= kinds
