@@ -1,5 +1,7 @@
 # Upgrade Atlas
 
+[![CI](https://github.com/spicyfood2/upgrade-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/spicyfood2/upgrade-atlas/actions/workflows/ci.yml)
+
 A targeted Python 3.12 → 3.13 migration checker that extracts the 19 PEP 594 standard-library removals from official Python documentation into a normalized SQLite catalog, scans selected Python files with `ast` without executing them, and links each flagged import back to its file, line, and official source.
 
 > **Scope:** Upgrade Atlas is a targeted PEP 594 checker for the 19 modules removed in Python 3.13. It cannot certify complete Python 3.13 compatibility, third-party wheel support, C-API changes, or runtime behavior.
