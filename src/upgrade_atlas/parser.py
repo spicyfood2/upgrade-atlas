@@ -9,9 +9,15 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+
 from bs4 import BeautifulSoup, Tag
+from pydantic import ValidationError
 
 from upgrade_atlas import PEP_594_URL, TARGET_RELEASE, WHATSNEW_313_URL
+from upgrade_atlas.models import (
+    CrossCheckNote as CrossCheckNote,
+    RemovalRecord as RemovalRecord,
+)
 
 MODULE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 WHATSNEW_SECTION_IDS = (
@@ -46,31 +52,6 @@ class Pep594Row:
 
 
 @dataclass(frozen=True)
-class RemovalRecord:
-    """Normalized, cross-checked PEP 594 removal record for Python 3.13."""
-
-    module_name: str
-    deprecated_in: str
-    removed_in: str
-    whatsnew_anchor: str
-    whatsnew_url: str
-    pep_anchor: str
-    pep_url: str
-    summary_fact: str
-    verified_in_both: bool
-
-
-@dataclass(frozen=True)
-class CrossCheckNote:
-    """Explicit discrepancy or scope exclusion discovered during cross-checking."""
-
-    category: str
-    module_name: str
-    detail: str
-    source_url: str
-
-
-@dataclass(frozen=True)
 class ParsedCatalog:
     """Result of parsing and cross-checking both official sources."""
 
@@ -90,20 +71,22 @@ def _find_whatsnew_pep594_section(soup: BeautifulSoup) -> tuple[Tag, str]:
     """Locate the detailed PEP 594 removal section via structural IDs or heading text."""
     for sec_id in WHATSNEW_SECTION_IDS:
         sec = soup.find("section", id=sec_id)
-        if sec is not None:
+        if isinstance(sec, Tag):
             return sec, sec_id
         marker = soup.find(id=sec_id)
-        if marker is not None:
+        if isinstance(marker, Tag):
             parent_sec = marker.find_parent("section")
-            if parent_sec is not None:
+            if isinstance(parent_sec, Tag):
                 anchor = str(parent_sec.get("id") or sec_id)
                 return parent_sec, anchor
 
     for heading in soup.find_all(["h2", "h3"]):
+        if not isinstance(heading, Tag):
+            continue
         htext = _normalize_ws(heading.get_text(" ", strip=True)).lower()
         if "pep 594" in htext and ("dead batteries" in htext or "remove" in htext):
             parent_sec = heading.find_parent("section")
-            if parent_sec is not None:
+            if isinstance(parent_sec, Tag):
                 anchor = str(parent_sec.get("id") or "whatsnew313-pep594")
                 return parent_sec, anchor
 
@@ -209,17 +192,20 @@ def parse_whatsnew_313(
 def _find_pep594_table1(soup: BeautifulSoup) -> Tag:
     """Locate PEP 594 Table 1 (Proposed modules deprecations)."""
     for table in soup.find_all("table"):
+        if not isinstance(table, Tag):
+            continue
         caption = table.find("caption")
-        if caption is not None:
+        if isinstance(caption, Tag):
             ctext = _normalize_ws(caption.get_text(" ", strip=True)).lower()
             if "table 1" in ctext or "proposed modules deprecations" in ctext:
                 return table
 
     # Fallback: match by exact header columns if caption is absent in simplified HTML.
     for table in soup.find_all("table"):
+        if not isinstance(table, Tag):
+            continue
         headers = [
-            _normalize_ws(th.get_text(" ", strip=True)).lower()
-            for th in table.find_all("th")
+            _normalize_ws(th.get_text(" ", strip=True)).lower() for th in table.find_all("th")
         ]
         if "module" in headers and "to be removed" in headers:
             return table
@@ -259,7 +245,7 @@ def parse_pep594_table1(
     section_anchors = _index_pep_section_anchors(soup)
 
     header_row = table.find("tr")
-    if header_row is None:
+    if not isinstance(header_row, Tag):
         raise ParseError("PEP 594 Table 1 has no rows.")
 
     headers = [
@@ -310,9 +296,7 @@ def build_crosschecked_catalog(
     pep594_base_url: str = PEP_594_URL,
 ) -> ParsedCatalog:
     """Parse both official pages and cross-check the 3.13 PEP 594 removal set."""
-    wn_entries, private_companions = parse_whatsnew_313(
-        whatsnew_html, base_url=whatsnew_base_url
-    )
+    wn_entries, private_companions = parse_whatsnew_313(whatsnew_html, base_url=whatsnew_base_url)
     pep_rows = parse_pep594_table1(pep594_html, base_url=pep594_base_url)
 
     wn_map = {e.module_name: e for e in wn_entries}
@@ -320,82 +304,85 @@ def build_crosschecked_catalog(
     pep_earlier = {r.module_name: r for r in pep_rows if r.removed_in != target_release}
 
     notes: list[CrossCheckNote] = []
-
-    for mod, row in sorted(pep_earlier.items()):
-        notes.append(
-            CrossCheckNote(
-                category="earlier_removal_excluded",
-                module_name=mod,
-                detail=(
-                    f"Listed in PEP 594 Table 1 with removal in Python {row.removed_in} "
-                    f"(deprecated in {row.deprecated_in}); excluded from the Python {target_release} set."
-                ),
-                source_url=row.pep_url,
-            )
-        )
-
-    wn_anchor = wn_entries[0].section_anchor if wn_entries else WHATSNEW_SECTION_IDS[0]
-    for priv in private_companions:
-        notes.append(
-            CrossCheckNote(
-                category="private_companion_extension",
-                module_name=priv,
-                detail=(
-                    f"Mentioned alongside public module removals in Python {target_release} What's New "
-                    "as a private C extension; not listed as a separate row in PEP 594 Table 1."
-                ),
-                source_url=f"{whatsnew_base_url}#{wn_anchor}",
-            )
-        )
-
-    only_in_whatsnew = sorted(set(wn_map) - set(pep_target))
-    for mod in only_in_whatsnew:
-        notes.append(
-            CrossCheckNote(
-                category="discrepancy_whatsnew_only",
-                module_name=mod,
-                detail=(
-                    f"Present in What's New {target_release} PEP 594 section but absent from "
-                    f"PEP 594 Table 1 ({target_release} rows)."
-                ),
-                source_url=wn_map[mod].whatsnew_url,
-            )
-        )
-
-    only_in_pep = sorted(set(pep_target) - set(wn_map))
-    for mod in only_in_pep:
-        notes.append(
-            CrossCheckNote(
-                category="discrepancy_pep_only",
-                module_name=mod,
-                detail=(
-                    f"Present in PEP 594 Table 1 ({target_release}) but absent from "
-                    f"What's New {target_release} PEP 594 section."
-                ),
-                source_url=pep_target[mod].pep_url,
-            )
-        )
-
     records: list[RemovalRecord] = []
-    for mod in sorted(set(wn_map) & set(pep_target)):
-        wn = wn_map[mod]
-        pep = pep_target[mod]
-        records.append(
-            RemovalRecord(
-                module_name=mod,
-                deprecated_in=pep.deprecated_in,
-                removed_in=pep.removed_in,
-                whatsnew_anchor=wn.section_anchor,
-                whatsnew_url=wn.whatsnew_url,
-                pep_anchor=pep.pep_anchor,
-                pep_url=pep.pep_url,
-                summary_fact=(
-                    f"Deprecated in Python {pep.deprecated_in} and removed in Python {pep.removed_in} "
-                    "under PEP 594."
-                ),
-                verified_in_both=True,
+
+    try:
+        for mod, row in sorted(pep_earlier.items()):
+            notes.append(
+                CrossCheckNote(
+                    category="earlier_removal_excluded",
+                    module_name=mod,
+                    detail=(
+                        f"Listed in PEP 594 Table 1 with removal in Python {row.removed_in} "
+                        f"(deprecated in {row.deprecated_in}); excluded from the Python {target_release} set."
+                    ),
+                    source_url=row.pep_url,
+                )
             )
-        )
+
+        wn_anchor = wn_entries[0].section_anchor if wn_entries else WHATSNEW_SECTION_IDS[0]
+        for priv in private_companions:
+            notes.append(
+                CrossCheckNote(
+                    category="private_companion_extension",
+                    module_name=priv,
+                    detail=(
+                        f"Mentioned alongside public module removals in Python {target_release} What's New "
+                        "as a private C extension; not listed as a separate row in PEP 594 Table 1."
+                    ),
+                    source_url=f"{whatsnew_base_url}#{wn_anchor}",
+                )
+            )
+
+        only_in_whatsnew = sorted(set(wn_map) - set(pep_target))
+        for mod in only_in_whatsnew:
+            notes.append(
+                CrossCheckNote(
+                    category="discrepancy_whatsnew_only",
+                    module_name=mod,
+                    detail=(
+                        f"Present in What's New {target_release} PEP 594 section but absent from "
+                        f"PEP 594 Table 1 ({target_release} rows)."
+                    ),
+                    source_url=wn_map[mod].whatsnew_url,
+                )
+            )
+
+        only_in_pep = sorted(set(pep_target) - set(wn_map))
+        for mod in only_in_pep:
+            notes.append(
+                CrossCheckNote(
+                    category="discrepancy_pep_only",
+                    module_name=mod,
+                    detail=(
+                        f"Present in PEP 594 Table 1 ({target_release}) but absent from "
+                        f"What's New {target_release} PEP 594 section."
+                    ),
+                    source_url=pep_target[mod].pep_url,
+                )
+            )
+
+        for mod in sorted(set(wn_map) & set(pep_target)):
+            wn = wn_map[mod]
+            pep = pep_target[mod]
+            records.append(
+                RemovalRecord(
+                    module_name=mod,
+                    deprecated_in=pep.deprecated_in,
+                    removed_in=pep.removed_in,
+                    whatsnew_anchor=wn.section_anchor,
+                    whatsnew_url=wn.whatsnew_url,
+                    pep_anchor=pep.pep_anchor,
+                    pep_url=pep.pep_url,
+                    summary_fact=(
+                        f"Deprecated in Python {pep.deprecated_in} and removed in Python {pep.removed_in} "
+                        "under PEP 594."
+                    ),
+                    verified_in_both=True,
+                )
+            )
+    except ValidationError as exc:
+        raise ParseError(f"Parsed catalog failed boundary validation: {exc}") from exc
 
     if not records:
         raise ParseError(

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from hypothesis import given, strategies as st
+from pydantic import ValidationError
 import pytest
 
 from upgrade_atlas.fetcher import FetchError, fetch_official_document
+from upgrade_atlas.models import CrossCheckNote, RemovalRecord, ScanFinding, SourceSnapshot
 from upgrade_atlas.parser import (
     ParseError,
     build_crosschecked_catalog,
@@ -104,3 +107,134 @@ def test_crosscheck_surfaces_discrepancies_explicitly() -> None:
 def test_fetcher_rejects_disallowed_url() -> None:
     with pytest.raises(FetchError):
         fetch_official_document("https://example.com/not-allowed", "other")
+
+
+@given(
+    scheme=st.sampled_from(["http", "javascript", "data", "file", "ftp", "mailto", ""]),
+    host=st.text(
+        alphabet="abcdefghijklmnopqrstuvwxyz0123456789.-/",
+        min_size=1,
+        max_size=24,
+    ),
+)
+def test_models_reject_non_https_urls(scheme: str, host: str) -> None:
+    bad_url = f"{scheme}://{host}" if scheme else host
+    with pytest.raises(ValidationError):
+        RemovalRecord(
+            module_name="imghdr",
+            deprecated_in="3.11",
+            removed_in="3.13",
+            whatsnew_anchor="pep-594",
+            whatsnew_url=bad_url,
+            pep_anchor="imghdr",
+            pep_url="https://peps.python.org/pep-0594/#imghdr",
+            summary_fact="Removed in 3.13.",
+            verified_in_both=True,
+        )
+    with pytest.raises(ValidationError):
+        CrossCheckNote(
+            category="earlier_removal_excluded",
+            module_name="smtpd",
+            detail="Removed in 3.12.",
+            source_url=bad_url,
+        )
+    with pytest.raises(ValidationError):
+        SourceSnapshot(
+            source_kind="pep_594",
+            url=bad_url,
+            fetched_utc="2026-12-29T00:00:00Z",
+            content_sha256="a" * 64,
+        )
+
+
+@given(bad_line=st.integers(max_value=0))
+def test_scan_finding_rejects_non_positive_line_numbers(bad_line: int) -> None:
+    with pytest.raises(ValidationError):
+        ScanFinding(
+            file="app.py",
+            line=bad_line,
+            module="imghdr",
+            statement="import imghdr",
+            confidence="high",
+            reason="Removed in Python 3.13.",
+        )
+
+
+def test_scan_finding_rejects_boolean_line_and_unknown_extra_fields() -> None:
+    with pytest.raises(ValidationError):
+        ScanFinding.model_validate(
+            {
+                "file": "app.py",
+                "line": True,
+                "module": "imghdr",
+                "statement": "import imghdr",
+                "confidence": "high",
+                "reason": "Removed in Python 3.13.",
+            }
+        )
+
+    with pytest.raises(ValidationError):
+        RemovalRecord.model_validate(
+            {
+                "module_name": "imghdr",
+                "deprecated_in": "3.11",
+                "removed_in": "3.13",
+                "whatsnew_anchor": "pep-594",
+                "whatsnew_url": "https://docs.python.org/3.13/whatsnew/3.13.html#pep-594",
+                "pep_anchor": "imghdr",
+                "pep_url": "https://peps.python.org/pep-0594/#imghdr",
+                "summary_fact": "Removed in 3.13.",
+                "verified_in_both": True,
+                "unexpected_extra": "blocked",
+            }
+        )
+
+
+@given(
+    bad_mod=st.one_of(
+        st.just(""),
+        st.just("123mod"),
+        st.just("imghdr; DROP TABLE removal_records"),
+        st.just("../imghdr"),
+        st.just("cgi.sub"),
+        st.from_regex(r"[0-9][A-Za-z0-9_]{0,10}", fullmatch=True),
+    )
+)
+def test_models_reject_invalid_module_identifiers(bad_mod: str) -> None:
+    with pytest.raises(ValidationError):
+        RemovalRecord(
+            module_name=bad_mod,
+            deprecated_in="3.11",
+            removed_in="3.13",
+            whatsnew_anchor="pep-594",
+            whatsnew_url="https://docs.python.org/3.13/whatsnew/3.13.html#pep-594",
+            pep_anchor="imghdr",
+            pep_url="https://peps.python.org/pep-0594/#imghdr",
+            summary_fact="Removed in 3.13.",
+            verified_in_both=True,
+        )
+
+
+def test_models_are_frozen_and_parser_rejects_unsafe_base_urls() -> None:
+    rec = RemovalRecord(
+        module_name="imghdr",
+        deprecated_in="3.11",
+        removed_in="3.13",
+        whatsnew_anchor="pep-594",
+        whatsnew_url="https://docs.python.org/3.13/whatsnew/3.13.html#pep-594",
+        pep_anchor="imghdr",
+        pep_url="https://peps.python.org/pep-0594/#imghdr",
+        summary_fact="Removed in 3.13.",
+        verified_in_both=True,
+    )
+    with pytest.raises(ValidationError):
+        rec.module_name = "cgi"  # type: ignore[misc]
+
+    wn_html = (FIXTURES / "whatsnew_313_fixture.html").read_text(encoding="utf-8")
+    pep_html = (FIXTURES / "pep594_fixture.html").read_text(encoding="utf-8")
+    with pytest.raises(ParseError):
+        build_crosschecked_catalog(
+            wn_html,
+            pep_html,
+            whatsnew_base_url="javascript:alert(1)",
+        )
