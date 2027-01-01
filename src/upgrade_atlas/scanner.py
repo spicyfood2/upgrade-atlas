@@ -251,6 +251,62 @@ def _dynamic_import_target(
     return None
 
 
+def _record_removed_import(
+    *,
+    top_mod: str,
+    record: RemovalRecord,
+    rel_path: Path,
+    rel_posix: str,
+    lineno: int,
+    lines: list[str],
+    local_modules: dict[str, set[str]],
+    import_subject: str,
+    warning_syntax: str,
+    findings: list[Finding],
+    warnings: list[ScanWarning],
+) -> None:
+    """Build a Finding (and optional local-shadowing warning) for one matched import."""
+    shadow = _find_local_shadow(top_mod, rel_path, local_modules)
+    if shadow:
+        confidence = "medium"
+        reason = (
+            f"Imports {import_subject} (removed in Python {record.removed_in} under PEP 594), "
+            f"but a local `{shadow}` exists and may shadow the standard library."
+        )
+        warnings.append(
+            ScanWarning(
+                file=rel_posix,
+                line=lineno,
+                kind="local_shadowing",
+                message=(
+                    f"`{warning_syntax}` may resolve to local `{shadow}` "
+                    "instead of the removed standard-library module."
+                ),
+            )
+        )
+    else:
+        confidence = "high"
+        reason = (
+            f"Imports {import_subject}; `{top_mod}` was removed from the standard library "
+            f"in Python {record.removed_in} (PEP 594)."
+        )
+
+    findings.append(
+        Finding(
+            file=rel_posix,
+            line=lineno,
+            module=top_mod,
+            affected_release=record.removed_in,
+            confidence=confidence,
+            reason=reason,
+            statement=_source_excerpt(lines, lineno),
+            whatsnew_url=record.whatsnew_url,
+            pep_url=record.pep_url,
+            shadowed_by=shadow,
+        )
+    )
+
+
 def scan_path(
     target: Path,
     catalog: dict[str, RemovalRecord],
@@ -309,43 +365,18 @@ def scan_path(
                     record = catalog.get(top_mod)
                     if record is None:
                         continue
-                    shadow = _find_local_shadow(top_mod, rel_path, local_modules)
-                    if shadow:
-                        confidence = "medium"
-                        reason = (
-                            f"Imports `{alias.name}` (removed in Python {record.removed_in} under PEP 594), "
-                            f"but a local `{shadow}` exists and may shadow the standard library."
-                        )
-                        warnings.append(
-                            ScanWarning(
-                                file=rel_posix,
-                                line=node.lineno,
-                                kind="local_shadowing",
-                                message=(
-                                    f"`import {alias.name}` may resolve to local `{shadow}` "
-                                    "instead of the removed standard-library module."
-                                ),
-                            )
-                        )
-                    else:
-                        confidence = "high"
-                        reason = (
-                            f"Imports `{alias.name}`; `{top_mod}` was removed from the standard library "
-                            f"in Python {record.removed_in} (PEP 594)."
-                        )
-                    findings.append(
-                        Finding(
-                            file=rel_posix,
-                            line=node.lineno,
-                            module=top_mod,
-                            affected_release=record.removed_in,
-                            confidence=confidence,
-                            reason=reason,
-                            statement=_source_excerpt(lines, node.lineno),
-                            whatsnew_url=record.whatsnew_url,
-                            pep_url=record.pep_url,
-                            shadowed_by=shadow,
-                        )
+                    _record_removed_import(
+                        top_mod=top_mod,
+                        record=record,
+                        rel_path=rel_path,
+                        rel_posix=rel_posix,
+                        lineno=node.lineno,
+                        lines=lines,
+                        local_modules=local_modules,
+                        import_subject=f"`{alias.name}`",
+                        warning_syntax=f"import {alias.name}",
+                        findings=findings,
+                        warnings=warnings,
                     )
 
             elif isinstance(node, ast.ImportFrom):
@@ -356,44 +387,19 @@ def scan_path(
                 record = catalog.get(top_mod)
                 if record is None:
                     continue
-                shadow = _find_local_shadow(top_mod, rel_path, local_modules)
                 imported_names = ", ".join(a.name for a in node.names)
-                if shadow:
-                    confidence = "medium"
-                    reason = (
-                        f"Imports `{imported_names}` from `{node.module}` (removed in Python {record.removed_in} "
-                        f"under PEP 594), but a local `{shadow}` exists and may shadow the standard library."
-                    )
-                    warnings.append(
-                        ScanWarning(
-                            file=rel_posix,
-                            line=node.lineno,
-                            kind="local_shadowing",
-                            message=(
-                                f"`from {node.module} import ...` may resolve to local `{shadow}` "
-                                "instead of the removed standard-library module."
-                            ),
-                        )
-                    )
-                else:
-                    confidence = "high"
-                    reason = (
-                        f"Imports `{imported_names}` from `{node.module}`; `{top_mod}` was removed "
-                        f"from the standard library in Python {record.removed_in} (PEP 594)."
-                    )
-                findings.append(
-                    Finding(
-                        file=rel_posix,
-                        line=node.lineno,
-                        module=top_mod,
-                        affected_release=record.removed_in,
-                        confidence=confidence,
-                        reason=reason,
-                        statement=_source_excerpt(lines, node.lineno),
-                        whatsnew_url=record.whatsnew_url,
-                        pep_url=record.pep_url,
-                        shadowed_by=shadow,
-                    )
+                _record_removed_import(
+                    top_mod=top_mod,
+                    record=record,
+                    rel_path=rel_path,
+                    rel_posix=rel_posix,
+                    lineno=node.lineno,
+                    lines=lines,
+                    local_modules=local_modules,
+                    import_subject=f"`{imported_names}` from `{node.module}`",
+                    warning_syntax=f"from {node.module} import ...",
+                    findings=findings,
+                    warnings=warnings,
                 )
 
             elif isinstance(node, ast.Call):

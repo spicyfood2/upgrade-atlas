@@ -118,7 +118,7 @@ def _build_findings_chart_svg(result: ScanResult) -> str:
             'role="img" aria-label="No PEP 594 findings detected">'
             '<rect width="640" height="84" rx="10" fill="#0d1b24" stroke="#26424d"/>'
             '<text x="24" y="48" fill="#89e8c3" font-family="Segoe UI, system-ui, sans-serif" font-size="15">'
-            '0 removed PEP 594 stdlib imports detected in this scan.'
+            "0 removed PEP 594 stdlib imports detected in this scan."
             "</text></svg>"
         )
 
@@ -182,8 +182,8 @@ def format_html_report(
         finding_rows.append(
             f'<tr data-module="{html.escape(f.module, quote=True)}" '
             f'data-confidence="{html.escape(f.confidence, quote=True)}">'
-            f'<td><code>{html.escape(f.file)}:{f.line}</code></td>'
-            f'<td><strong><code>{html.escape(f.module)}</code></strong></td>'
+            f"<td><code>{html.escape(f.file)}:{f.line}</code></td>"
+            f"<td><strong><code>{html.escape(f.module)}</code></strong></td>"
             f'<td><span class="badge {badge_cls}">{badge_lbl}</span></td>'
             f'<td><code>{html.escape(f.statement)}</code><div class="reason">{html.escape(f.reason)}</div></td>'
             f'<td class="links">'
@@ -213,7 +213,7 @@ def format_html_report(
 
     note_items = "".join(
         f'<li><span class="badge badge-note">{html.escape(n.category)}</span> '
-        f'<code>{html.escape(n.module_name)}</code> — {html.escape(n.detail)} '
+        f"<code>{html.escape(n.module_name)}</code> — {html.escape(n.detail)} "
         f'(<a href="{_safe_href(n.source_url)}" rel="noopener noreferrer">source</a>)</li>'
         for n in notes
     )
@@ -316,7 +316,7 @@ def format_html_report(
   </header>
 
   <section class="grid" aria-label="Summary metrics">
-    <div class="stat {'ok' if not result.findings else ''}"><div class="label">Findings</div><div class="val">{len(result.findings)}</div></div>
+    <div class="stat {"ok" if not result.findings else ""}"><div class="label">Findings</div><div class="val">{len(result.findings)}</div></div>
     <div class="stat"><div class="label">High / Shadow Risk</div><div class="val">{high_count} / {med_count}</div></div>
     <div class="stat ok"><div class="label">Files Scanned</div><div class="val">{result.files_scanned}</div></div>
     <div class="stat"><div class="label">Warnings</div><div class="val">{len(result.warnings)}</div></div>
@@ -331,7 +331,7 @@ def format_html_report(
     <h2>Affected Imports ({len(result.findings)})</h2>
     <div class="controls">
       <input id="q" type="search" placeholder="Filter by file, module, or code..." aria-label="Filter findings">
-      <select id="modFilter" aria-label="Filter by module">{''.join(module_options)}</select>
+      <select id="modFilter" aria-label="Filter by module">{"".join(module_options)}</select>
       <select id="confFilter" aria-label="Filter by confidence">
         <option value="">All confidence levels</option>
         <option value="high">High</option>
@@ -349,7 +349,7 @@ def format_html_report(
         </tr>
       </thead>
       <tbody id="rows">
-        {''.join(finding_rows)}
+        {"".join(finding_rows)}
       </tbody>
     </table>
   </section>

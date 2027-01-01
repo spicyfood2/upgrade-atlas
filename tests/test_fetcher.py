@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import io
-import json
 import urllib.error
+import urllib.request
+from email.message import Message
 from pathlib import Path
 
 import pytest
@@ -35,7 +36,7 @@ class _FakeResponse:
 def test_fetcher_cache_hit_and_corrupt_digest_invalidation(tmp_path: Path) -> None:
     calls = 0
 
-    def opener(req, timeout=15.0):
+    def opener(req: urllib.request.Request, timeout: float = 15.0) -> _FakeResponse:
         nonlocal calls
         calls += 1
         return _FakeResponse(b"<html><body><p>ok</p></body></html>")
@@ -68,10 +69,12 @@ def test_fetcher_cache_hit_and_corrupt_digest_invalidation(tmp_path: Path) -> No
 def test_fetcher_fast_fails_4xx_and_retries_5xx_and_blocks_bad_host() -> None:
     attempts = 0
 
-    def fail_404(req, timeout=15.0):
+    def fail_404(req: urllib.request.Request, timeout: float = 15.0) -> _FakeResponse:
         nonlocal attempts
         attempts += 1
-        raise urllib.error.HTTPError(WHATSNEW_313_URL, 404, "Not Found", hdrs=None, fp=io.BytesIO())
+        raise urllib.error.HTTPError(
+            WHATSNEW_313_URL, 404, "Not Found", hdrs=Message(), fp=io.BytesIO()
+        )
 
     with pytest.raises(FetchError, match="HTTP 404"):
         fetch_official_document(WHATSNEW_313_URL, "whatsnew_313", max_retries=2, opener=fail_404)

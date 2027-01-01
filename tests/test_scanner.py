@@ -5,10 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from upgrade_atlas.db import connect_db, get_removal_map, load_reviewed_seed
+from upgrade_atlas.parser import RemovalRecord
 from upgrade_atlas.scanner import scan_path
 
 
-def _load_catalog() -> dict:
+def _load_catalog() -> dict[str, RemovalRecord]:
     conn = connect_db(":memory:")
     try:
         load_reviewed_seed(conn)
@@ -69,9 +70,7 @@ def test_scanner_warns_on_local_shadowing_syntax_errors_and_dynamic_imports(
     (target / "uses_shadow.py").write_text("import pipes\n", encoding="utf-8")
     (target / "broken.py").write_text("def bad(:\n    pass\n", encoding="utf-8")
     (target / "dyn.py").write_text(
-        "import importlib\n"
-        "m1 = importlib.import_module('imghdr')\n"
-        "m2 = __import__('cgi')\n",
+        "import importlib\nm1 = importlib.import_module('imghdr')\nm2 = __import__('cgi')\n",
         encoding="utf-8",
     )
 
@@ -107,9 +106,7 @@ def test_scanner_single_file_shadowing_and_importlib_aliases(tmp_path: Path) -> 
     (target / "pipes.py").write_text("def helper(): return 1\n", encoding="utf-8")
     single = target / "consumer.py"
     single.write_text(
-        "import pipes\n"
-        "from importlib import import_module as load_mod\n"
-        "load_mod('imghdr')\n",
+        "import pipes\nfrom importlib import import_module as load_mod\nload_mod('imghdr')\n",
         encoding="utf-8",
     )
 
