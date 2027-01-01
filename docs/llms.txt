@@ -1,0 +1,27 @@
+# Upgrade Atlas
+
+> Targeted Python 3.12 to 3.13 static AST migration checker and read-only SQLite catalog for the 19 PEP 594 removed standard-library modules.
+
+## Docs
+
+- [Repository README](https://github.com/spicyfood2/upgrade-atlas/blob/main/README.md): Project overview, CLI usage (`demo`, `scan`, `search`, `refresh`), architecture, and scope limitations.
+- [SQLite Schema](https://github.com/spicyfood2/upgrade-atlas/blob/main/docs/schema.sql): Normalized SQLite DDL for `source_snapshots`, `removal_records`, `crosscheck_notes`, `scan_runs`, and `scan_findings`.
+- [OpenAPI 3.1 Specification](https://github.com/spicyfood2/upgrade-atlas/blob/main/docs/openapi.json): Machine-readable contract for the local read-only FastAPI catalog inspection service.
+
+## API
+
+- [Health Endpoint (`GET /api/v1/health`)](https://github.com/spicyfood2/upgrade-atlas/blob/main/src/upgrade_atlas/api.py): Returns service version, target release (`3.13`), seeded catalog count (`19`), and snapshot count.
+- [Paginated Removals (`GET /api/v1/removals`)](https://github.com/spicyfood2/upgrade-atlas/blob/main/src/upgrade_atlas/api.py): Keyset cursor-paginated listing (`limit`, `cursor`, `q`) ordered deterministically by `module_name`.
+- [Single Removal Lookup (`GET /api/v1/removals/{module_name}`)](https://github.com/spicyfood2/upgrade-atlas/blob/main/src/upgrade_atlas/api.py): Returns one verified PEP 594 removal record and related cross-check notes, or a structured `404 MODULE_NOT_FOUND` payload.
+
+## Key Facts
+
+- Scope: Strictly the 19 public standard-library modules removed in Python 3.13 under PEP 594 (cross-checked against official Python 3.13 What's New and PEP 594 Table 1).
+- Static analysis: Parses user Python files with `ast.parse` only; never imports or executes scanned target code.
+- Data sources: Allowlisted HTTPS fetches limited to `docs.python.org` and `peps.python.org`, plus an offline reviewed seed (`src/upgrade_atlas/data/pep594_seed.json`).
+- Runtime stack: Python 3.12+, SQLite, BeautifulSoup4, Pydantic v2, and optional FastAPI/Uvicorn read-only API.
+
+## Optional
+
+- [PEP 594 Specification](https://peps.python.org/pep-0594/): Official Python Enhancement Proposal defining the dead-batteries deprecation and removal schedule.
+- [Python 3.13 What's New](https://docs.python.org/3.13/whatsnew/3.13.html): Official release notes documenting removed modules and replacements.

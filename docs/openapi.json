@@ -1,0 +1,467 @@
+{
+  "components": {
+    "schemas": {
+      "CrossCheckNoteItem": {
+        "additionalProperties": false,
+        "description": "Public API representation of a catalog cross-check note.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "module_name": {
+            "title": "Module Name",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "module_name",
+          "detail",
+          "source_url"
+        ],
+        "title": "CrossCheckNoteItem",
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "additionalProperties": false,
+        "description": "Consistent machine-readable error detail without stack traces or local paths.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
+      "ErrorEnvelope": {
+        "additionalProperties": false,
+        "description": "Top-level error response envelope shared across all endpoints.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "additionalProperties": false,
+        "description": "Health and catalog summary returned by `GET /api/v1/health`.",
+        "properties": {
+          "catalog_size": {
+            "minimum": 0.0,
+            "title": "Catalog Size",
+            "type": "integer"
+          },
+          "snapshots_count": {
+            "minimum": 0.0,
+            "title": "Snapshots Count",
+            "type": "integer"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "target_release": {
+            "title": "Target Release",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "target_release",
+          "catalog_size",
+          "snapshots_count"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "PageInfo": {
+        "additionalProperties": false,
+        "description": "Opaque keyset cursor pagination metadata.",
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "limit": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "limit",
+          "has_more",
+          "next_cursor"
+        ],
+        "title": "PageInfo",
+        "type": "object"
+      },
+      "RemovalDetailResponse": {
+        "additionalProperties": false,
+        "description": "Detailed record for one removed module plus related cross-check notes.",
+        "properties": {
+          "crosscheck_notes": {
+            "items": {
+              "$ref": "#/components/schemas/CrossCheckNoteItem"
+            },
+            "title": "Crosscheck Notes",
+            "type": "array"
+          },
+          "item": {
+            "$ref": "#/components/schemas/RemovalItem"
+          }
+        },
+        "required": [
+          "item",
+          "crosscheck_notes"
+        ],
+        "title": "RemovalDetailResponse",
+        "type": "object"
+      },
+      "RemovalItem": {
+        "additionalProperties": false,
+        "description": "Public API representation of one Python 3.13 PEP 594 removal record.",
+        "properties": {
+          "deprecated_in": {
+            "title": "Deprecated In",
+            "type": "string"
+          },
+          "module_name": {
+            "title": "Module Name",
+            "type": "string"
+          },
+          "pep_anchor": {
+            "title": "Pep Anchor",
+            "type": "string"
+          },
+          "pep_url": {
+            "title": "Pep Url",
+            "type": "string"
+          },
+          "removed_in": {
+            "title": "Removed In",
+            "type": "string"
+          },
+          "summary_fact": {
+            "title": "Summary Fact",
+            "type": "string"
+          },
+          "verified_in_both": {
+            "title": "Verified In Both",
+            "type": "boolean"
+          },
+          "whatsnew_anchor": {
+            "title": "Whatsnew Anchor",
+            "type": "string"
+          },
+          "whatsnew_url": {
+            "title": "Whatsnew Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "module_name",
+          "deprecated_in",
+          "removed_in",
+          "whatsnew_anchor",
+          "whatsnew_url",
+          "pep_anchor",
+          "pep_url",
+          "summary_fact",
+          "verified_in_both"
+        ],
+        "title": "RemovalItem",
+        "type": "object"
+      },
+      "RemovalPageResponse": {
+        "additionalProperties": false,
+        "description": "Paginated list of Python 3.13 PEP 594 removal records.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RemovalItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          },
+          "target_release": {
+            "title": "Target Release",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_release",
+          "query",
+          "items",
+          "pagination"
+        ],
+        "title": "RemovalPageResponse",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Read-only local inspection API for the Python 3.12 -> 3.13 PEP 594 standard-library removal catalog.",
+    "title": "Upgrade Atlas API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "operationId": "get_health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Check API and catalog health",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/removals": {
+      "get": {
+        "operationId": "list_removals_api_v1_removals_get",
+        "parameters": [
+          {
+            "description": "Maximum records to return per page.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "description": "Maximum records to return per page.",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque keyset cursor returned by the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Opaque keyset cursor returned by the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "Optional case-insensitive substring filter on module or summary.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional case-insensitive substring filter on module or summary.",
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "List Python 3.13 PEP 594 removed modules with keyset cursor pagination",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/removals/{module_name}": {
+      "get": {
+        "operationId": "get_removal_api_v1_removals__module_name__get",
+        "parameters": [
+          {
+            "description": "Python standard-library module identifier.",
+            "in": "path",
+            "name": "module_name",
+            "required": true,
+            "schema": {
+              "description": "Python standard-library module identifier.",
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "title": "Module Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Fetch a single PEP 594 removal record by module name",
+        "tags": [
+          "catalog"
+        ]
+      }
+    }
+  }
+}
