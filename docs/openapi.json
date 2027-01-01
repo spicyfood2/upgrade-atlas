@@ -284,7 +284,7 @@
                 }
               }
             },
-            "description": "Internal Server Error"
+            "description": "Internal catalog error."
           }
         },
         "summary": "Check API and catalog health",
@@ -367,7 +367,7 @@
                 }
               }
             },
-            "description": "Bad Request"
+            "description": "Invalid or mismatched pagination cursor."
           },
           "422": {
             "content": {
@@ -377,7 +377,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Validation error."
           },
           "500": {
             "content": {
@@ -387,7 +387,7 @@
                 }
               }
             },
-            "description": "Internal Server Error"
+            "description": "Internal catalog error."
           }
         },
         "summary": "List Python 3.13 PEP 594 removed modules with keyset cursor pagination",
@@ -434,7 +434,7 @@
                 }
               }
             },
-            "description": "Not Found"
+            "description": "Removed module not found."
           },
           "422": {
             "content": {
@@ -444,7 +444,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Validation error."
           },
           "500": {
             "content": {
@@ -454,7 +454,7 @@
                 }
               }
             },
-            "description": "Internal Server Error"
+            "description": "Internal catalog error."
           }
         },
         "summary": "Fetch a single PEP 594 removal record by module name",

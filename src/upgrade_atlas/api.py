@@ -234,7 +234,7 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
     @app.get(
         "/api/v1/health",
         response_model=HealthResponse,
-        responses={500: {"model": ErrorEnvelope}},
+        responses={500: {"model": ErrorEnvelope, "description": "Internal catalog error."}},
         summary="Check API and catalog health",
         tags=["catalog"],
     )
@@ -257,9 +257,12 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         "/api/v1/removals",
         response_model=RemovalPageResponse,
         responses={
-            400: {"model": ErrorEnvelope},
-            422: {"model": ErrorEnvelope},
-            500: {"model": ErrorEnvelope},
+            400: {
+                "model": ErrorEnvelope,
+                "description": "Invalid or mismatched pagination cursor.",
+            },
+            422: {"model": ErrorEnvelope, "description": "Validation error."},
+            500: {"model": ErrorEnvelope, "description": "Internal catalog error."},
         },
         summary="List Python 3.13 PEP 594 removed modules with keyset cursor pagination",
         tags=["catalog"],
@@ -331,9 +334,9 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         "/api/v1/removals/{module_name}",
         response_model=RemovalDetailResponse,
         responses={
-            404: {"model": ErrorEnvelope},
-            422: {"model": ErrorEnvelope},
-            500: {"model": ErrorEnvelope},
+            404: {"model": ErrorEnvelope, "description": "Removed module not found."},
+            422: {"model": ErrorEnvelope, "description": "Validation error."},
+            500: {"model": ErrorEnvelope, "description": "Internal catalog error."},
         },
         summary="Fetch a single PEP 594 removal record by module name",
         tags=["catalog"],
