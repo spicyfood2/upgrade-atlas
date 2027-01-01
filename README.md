@@ -4,17 +4,18 @@
 
 A targeted Python 3.12 → 3.13 migration checker that extracts the 19 PEP 594 standard-library removals from official Python documentation into a normalized SQLite catalog, scans selected Python files with `ast` without executing them, and links each flagged import back to its file, line, and official source.
 
-> **Scope:** Upgrade Atlas is a targeted PEP 594 checker for the 19 modules removed in Python 3.13. It cannot certify complete Python 3.13 compatibility, third-party wheel support, C-API changes, or runtime behavior.
+> [!NOTE]
+> Upgrade Atlas covers only the 19 standard-library modules removed in Python 3.13 under PEP 594. It does not certify full Python 3.13 compatibility, third-party wheel support, C-API changes, or runtime behavior.
 
 ![Upgrade Atlas HTML migration report from the offline demo run on synthetic sample files](docs/assets/report-screenshot.png)
 
-*Screenshot captured from `python -m upgrade_atlas demo` on the synthetic files in [`examples/sample/`](examples/sample/). View the generated HTML source in [`examples/sample_report.html`](examples/sample_report.html).*
+*Captured from `python -m upgrade_atlas demo --output out` on the synthetic files in [`examples/sample/`](examples/sample/). Inspect the generated HTML in [`examples/sample_report.html`](examples/sample_report.html).*
 
 ---
 
-## Quickstart (Offline, Under 1 Minute)
+## Quickstart (Offline)
 
-**Requirements:** Python 3.12+ (`beautifulsoup4` for HTML parsing, `pytest` for tests).
+**Requirements:** Python 3.12+. Core dependencies are `beautifulsoup4` and `pydantic`; optional local API serving adds `fastapi` and `uvicorn`; dev checks use `pytest`, `hypothesis`, `ruff`, and `mypy`.
 
 ```bash
 python -m venv .venv
@@ -23,34 +24,45 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 python -m pip install --no-deps -e .
 
-python -m upgrade_atlas demo
+python -m upgrade_atlas demo --output out
 ```
 
-`demo` loads the reviewed offline PEP 594 seed into `out/demo_catalog.sqlite3`, scans the synthetic project in `examples/sample/`, prints a concise CLI report, and writes self-contained `out/report.html` and `out/report.json`.
+`demo` seeds `out/demo_catalog.sqlite3` from the reviewed offline PEP 594 dataset, scans [`examples/sample/`](examples/sample/), prints a CLI summary, and writes self-contained `out/report.html` and `out/report.json`.
+
+### Configuration & Environment Variables
+
+Upgrade Atlas requires zero API keys or runtime secrets. Default local paths are documented in [`.env.example`](.env.example):
+
+| Variable | Default | Used By |
+| --- | --- | --- |
+| `ATLAS_DB_PATH` | `.atlas_cache/catalog.sqlite3` | Optional FastAPI app (`create_app()` when `db_path` is omitted); CLI uses `--db` |
+| `ATLAS_CACHE_DIR` | `.atlas_cache/http` | Reference default for HTTP cache; CLI `refresh` uses `--cache-dir` |
 
 ---
 
 ## Commands & Exit Codes
 
 ```bash
-# 1. Run the offline demo (synthetic sample -> out/report.html + out/report.json)
-python -m upgrade_atlas demo
+# 1. Offline demo (synthetic sample -> out/report.html + out/report.json)
+python -m upgrade_atlas demo --output out
 
 # 2. Refresh the SQLite catalog from live official Python 3.13 docs & PEP 594 Table 1
 python -m upgrade_atlas refresh
 
-# 3. Scan a deliberately affected sample (writes HTML + JSON reports)
+# 3. Scan an affected sample and write HTML + JSON reports
 python -m upgrade_atlas scan examples/sample --target 3.13 --output out
 
-# 4. Scan the clean control sample (0 findings)
+# 4. Stream validated JSON findings directly to stdout (machine-readable)
+python -m upgrade_atlas scan examples/sample --target 3.13 --format json
+
+# 5. Scan the clean control sample (exit 0, zero findings)
 python -m upgrade_atlas scan examples/clean_sample --target 3.13
 
-# 5. Query the normalized SQLite catalog directly
+# 6. Query the normalized SQLite catalog directly
 python -m upgrade_atlas search imghdr
-
-# 6. Run the offline test suite
-python -m pytest -q
 ```
+
+When `--format json` is combined with `--output`, report file paths are written to `stderr` so `stdout` remains valid JSON.
 
 | Command | Exit `0` | Exit `2` | Exit `1` |
 | --- | --- | --- | --- |
@@ -61,18 +73,38 @@ python -m pytest -q
 
 ---
 
+## Optional Local Read-Only API
+
+The package includes a read-only FastAPI inspection service in [`src/upgrade_atlas/api.py`](src/upgrade_atlas/api.py) backed by the same SQLite catalog, along with a checked-in OpenAPI 3.1 schema ([`docs/openapi.json`](docs/openapi.json)) and LLM index ([`docs/llms.txt`](docs/llms.txt)).
+
+```bash
+python -m pip install -e ".[api]"
+uvicorn --factory upgrade_atlas.api:create_app --host 127.0.0.1 --port 8000
+```
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/v1/health` | Service version, target release (`3.13`), seeded catalog count (`19`), and snapshot count |
+| `GET /api/v1/removals?limit=10&cursor=<token>&q=<text>` | Keyset cursor-paginated listing ordered by `module_name` (`1 <= limit <= 100`; `400 INVALID_CURSOR` on malformed or query-mismatched cursors) |
+| `GET /api/v1/removals/{module_name}` | Single verified PEP 594 removal record and related cross-check notes (`404 MODULE_NOT_FOUND` on unknown modules) |
+
+All error responses use a structured `{ "error": { "code", "message" } }` envelope and never expose tracebacks or local filesystem paths.
+
+---
+
 ## Architecture
 
-Network fetching is isolated in `fetcher.py` (allowlisted official URLs, descriptive User-Agent, timeout, bounded retries, local cache). Structural HTML extraction and PEP 594 Table 1 cross-checking live in `parser.py` and never touch the network.
+Network fetching is isolated in `fetcher.py` (allowlisted official URLs, descriptive User-Agent, timeout, bounded retries, local cache). Structural HTML parsing and PEP 594 Table 1 cross-checking live in `parser.py` and never touch the network. Frozen Pydantic v2 models in [`src/upgrade_atlas/models.py`](src/upgrade_atlas/models.py) validate seed JSON, parsed records, and SQLite hydration boundaries.
 
 ```mermaid
 flowchart LR
-    A["Official Docs<br/>(3.13 What's New + PEP 594)"] -->|fetcher.py<br/>allowlist + cache| B["parser.py<br/>structural headings, lists &amp; Table 1"]
-    B -->|cross-check &amp; transaction| C[("SQLite Catalog<br/>(versioned schema, FKs ON)")]
-    S["Reviewed Offline Seed<br/>(pep594_seed.json)"] -->|offline demo| C
+    A["Official Docs<br/>(3.13 What's New + PEP 594)"] -->|fetcher.py<br/>allowlist + cache| B["parser.py<br/>structural extraction &amp; cross-check"]
+    B -->|models.py<br/>Pydantic v2| C[("SQLite Catalog<br/>(versioned schema, FKs ON)")]
+    S["Reviewed Offline Seed<br/>(pep594_seed.json)"] -->|models.py| C
     D["Selected .py Files"] -->|scanner.py<br/>pure ast.parse| E["Findings + Warnings"]
     C --> E
     E --> F["reporter.py<br/>CLI · JSON · Self-contained HTML"]
+    C --> G["api.py (optional)<br/>Read-only FastAPI + OpenAPI 3.1"]
 ```
 
 ### Normalized SQLite Schema
@@ -148,25 +180,33 @@ ORDER BY occurrences DESC, r.module_name ASC;
 
 ---
 
-## Design Trade-Off
+## Engineering Trade-Offs
 
-**Static AST inspection with shadowing warnings vs. runtime import resolution.**  
-Upgrade Atlas parses source files strictly with `ast.parse` and never executes scanned code. That keeps scans safe on untrusted repositories and independent of a project's installed environment, at the cost of not knowing exact runtime `sys.path` precedence. When a scanned directory contains a local `pipes.py` alongside `import pipes`, Upgrade Atlas still surfaces the finding at **`medium` confidence** with a `local_shadowing` warning instead of silently dropping it or pretending it is definitely a stdlib import.
+- **Static AST inspection with shadowing warnings vs. runtime import resolution:** Upgrade Atlas parses source files strictly with `ast.parse` and never executes scanned code. That keeps scans safe on untrusted repositories and independent of installed environments, at the cost of not knowing runtime `sys.path` precedence. When a scanned directory contains a local `pipes.py` alongside `import pipes`, Upgrade Atlas reports the finding at **`medium` confidence** with a `local_shadowing` warning instead of silently dropping it or asserting it is definitely stdlib.
+- **Frozen Pydantic v2 boundary validation + SQLite transactions vs. plain dicts:** Every seed row, parsed upstream record, and DB hydration payload passes strict schema validation (`extra="forbid"`, HTTPS URL scheme checks, positive line bounds), and catalog imports run inside a transaction so a parse or constraint failure leaves the previous SQLite catalog intact.
 
 ---
 
 ## Verification & Evaluation
 
-### Offline Tests vs. Live Fetch Evidence
+Run static checks and the offline test suite locally (matches CI on Python 3.12 and 3.13):
 
-- **Offline test suite (`tests/`):** Runs with zero network calls against small synthetic structural HTML fixtures, malformed/duplicated markup, SQLite rollback and idempotency checks, AST edge cases, HTML escaping, and CLI exit codes.
-- **Live fetch verification (`python -m upgrade_atlas refresh`):** Executed against `https://docs.python.org/3.13/whatsnew/3.13.html` and `https://peps.python.org/pep-0594/`. Both sources yielded the exact same **19 Python 3.13 removals** (`aifc`, `audioop`, `cgi`, `cgitb`, `chunk`, `crypt`, `imghdr`, `mailcap`, `msilib`, `nis`, `nntplib`, `ossaudiodev`, `pipes`, `sndhdr`, `spwd`, `sunau`, `telnetlib`, `uu`, `xdrlib`), while explicitly surfacing **4 cross-check notes**:
+```bash
+python -m ruff check src
+python -m ruff format --check src
+python -m mypy src
+python -m pytest -q
+```
+
+- **Static gates:** `mypy --strict src` passes with zero overrides across all package modules; `ruff check src` enforces lint rules (`E`, `F`, `W`, `B`).
+- **Offline test suite (`tests/` — 64 tests):** Runs with zero network calls against synthetic structural HTML fixtures, malformed/duplicated markup, Pydantic boundary rejection, SQLite transactional rollback, AST edge cases, HTML escaping, CLI `--format json` and exit codes, and Hypothesis property checks for API cursor partition completeness/disjointness and OpenAPI contract parity.
+- **Live fetch verification (`python -m upgrade_atlas refresh`):** Executed against `https://docs.python.org/3.13/whatsnew/3.13.html` and `https://peps.python.org/pep-0594/`. Both sources yielded the same **19 Python 3.13 removals** (`aifc`, `audioop`, `cgi`, `cgitb`, `chunk`, `crypt`, `imghdr`, `mailcap`, `msilib`, `nis`, `nntplib`, `ossaudiodev`, `pipes`, `sndhdr`, `spwd`, `sunau`, `telnetlib`, `uu`, `xdrlib`), while surfacing **4 cross-check notes**:
   - 3 earlier PEP 594 Table 1 removals (`asynchat`, `asyncore`, `smtpd` removed in Python 3.12, excluded from the 3.13 set)
   - 1 private companion C extension (`_crypt` mentioned alongside `crypt` in What's New, not a standalone Table 1 row)
 
-### Evaluation on the Manually Labeled Tiny Corpus
+### Evaluation on the Labeled Synthetic Corpus
 
-[`tests/fixtures/labeled_corpus/`](tests/fixtures/labeled_corpus/) contains **10 synthetic Python files** (including a clean control, aliased and comma-separated imports, absolute `from ... import ...`, relative `from . import imghdr`, a syntax error, a dynamic import, and one local shadowing case) with ground truth in [`manifest.json`](tests/fixtures/labeled_corpus/manifest.json).
+[`tests/fixtures/labeled_corpus/`](tests/fixtures/labeled_corpus/) contains **10 synthetic Python files** (clean control, aliased and comma-separated imports, absolute `from ... import ...`, relative `from . import imghdr`, a syntax error, a dynamic import, and one local shadowing case) with ground truth in [`manifest.json`](tests/fixtures/labeled_corpus/manifest.json).
 
 | Metric | All Findings (`high` + `medium`) | `high` Confidence Only |
 | --- | --- | --- |
@@ -177,26 +217,14 @@ Upgrade Atlas parses source files strictly with `ast.parse` and never executes s
 | False negatives (FN) | 0 | 0 |
 | Warnings emitted | 3 (`local_shadowing`, `syntax_error`, `dynamic_import`) | — |
 
-**Limits of this evaluation:** The corpus is intentionally small and synthetic (10 files, 6 positive stdlib imports). It validates parser/AST mechanics and makes the local-shadowing false-positive mode explicit, not real-world recall across dynamic plugin systems or generated code.
+**Limits of this evaluation:** The corpus is intentionally small and synthetic (10 files, 6 positive stdlib imports). It validates parser/AST mechanics and demonstrates the local-shadowing false-positive mode, not real-world recall across dynamic plugin systems or generated code.
 
 ---
 
-## Limitations
+## Limitations & Privacy
 
 - Covers only the **19 Python 3.13 PEP 594 removals** (not earlier 3.12 removals, sub-API deprecations inside surviving modules, or C-API removals).
 - Dynamic imports (`importlib.import_module(...)`, `__import__(...)`) emit warnings rather than resolved findings because their target strings may be computed at runtime.
-- Local shadowing detection inspects files inside the scanned target tree; packages installed in external `PYTHONPATH` entries are not inspected.
-- Does not invent or recommend third-party replacement packages beyond linking directly to the official Python 3.13 release notes and PEP 594.
-
----
-
-## Provenance & Privacy
-
-- **Official sources:** Facts and anchors are extracted from the [Python 3.13 What's New PEP 594 section](https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library) and [PEP 594, Table 1](https://peps.python.org/pep-0594/#deprecation-schedule). Full upstream HTML pages are never committed to this repository.
-- **Privacy:** Scanned files stay strictly local, are never executed or uploaded, and reports store only paths relative to the selected target directory (never absolute filesystem paths).
-
----
-
-## Next Upgrade
-
-Extend the versioned SQLite catalog and CLI `--target` flag to track multi-release deprecation and removal timelines (for example, Python 3.12 → 3.14) with per-release migration summaries.
+- Local shadowing detection inspects files inside the scanned target tree; external `PYTHONPATH` entries are not inspected.
+- Official facts and anchors come from the [Python 3.13 What's New PEP 594 section](https://docs.python.org/3.13/whatsnew/3.13.html#pep-594-remove-dead-batteries-from-the-standard-library) and [PEP 594, Table 1](https://peps.python.org/pep-0594/#deprecation-schedule). Full upstream HTML pages are never committed.
+- Scanned files stay local, are never executed or uploaded, and reports store only paths relative to the selected target directory.
