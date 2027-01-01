@@ -148,7 +148,7 @@ def _build_findings_chart_svg(result: ScanResult) -> str:
         f'role="img" aria-label="Detected PEP 594 imports grouped by module">'
         f'<rect width="640" height="{height}" rx="10" fill="#0d1b24" stroke="#26424d"/>'
         f'<text x="20" y="22" fill="#9fc0ca" font-family="Segoe UI, system-ui, sans-serif" '
-        f'font-size="12" font-weight="600">DETECTED IMPORTS BY REMOVED MODULE</text>'
+        f'font-size="13" font-weight="600">Detected imports by removed module</text>'
         + "".join(rows_svg)
         + "</svg>"
     )
@@ -178,7 +178,7 @@ def format_html_report(
     finding_rows: list[str] = []
     for f in result.findings:
         badge_cls = "badge-high" if f.confidence == "high" else "badge-med"
-        badge_lbl = "High" if f.confidence == "high" else "Medium · shadow risk"
+        badge_lbl = "High" if f.confidence == "high" else "Medium (shadow risk)"
         finding_rows.append(
             f'<tr data-module="{html.escape(f.module, quote=True)}" '
             f'data-confidence="{html.escape(f.confidence, quote=True)}">'
@@ -225,9 +225,9 @@ def format_html_report(
     )
 
     snap_items = "".join(
-        f"<li><strong>{html.escape(s.source_kind)}</strong> · "
-        f'<a href="{_safe_href(s.url)}" rel="noopener noreferrer">{html.escape(s.url)}</a> · '
-        f"fetched {html.escape(s.fetched_utc)} · sha256 <code>{html.escape(s.content_sha256[:12])}</code></li>"
+        f"<li><strong>{html.escape(s.source_kind)}</strong> — "
+        f'<a href="{_safe_href(s.url)}" rel="noopener noreferrer">{html.escape(s.url)}</a> '
+        f"(fetched {html.escape(s.fetched_utc)}, sha256 <code>{html.escape(s.content_sha256[:12])}</code>)</li>"
         for s in snapshots
     )
 
@@ -236,9 +236,12 @@ def format_html_report(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#081218">
 <title>Upgrade Atlas Report — {esc_root} (Python {esc_release})</title>
 <style>
   :root {{
+    color-scheme: dark;
     --bg: #081218;
     --panel: #0e1d26;
     --border: #23404b;
@@ -254,13 +257,19 @@ def format_html_report(
     background: var(--bg); color: var(--text);
     font: 14px/1.55 "Segoe UI", system-ui, -apple-system, sans-serif;
   }}
+  .skip-link {{
+    position: absolute; left: -9999px; top: 8px;
+    background: var(--mint); color: #081218;
+    padding: 8px 12px; border-radius: 8px; font-weight: 600;
+  }}
+  .skip-link:focus {{ left: 16px; z-index: 10; }}
   .wrap {{ max-width: 1060px; margin: 0 auto; }}
   header {{
     background: var(--panel); border: 1px solid var(--border);
     border-radius: 14px; padding: 20px 24px; margin-bottom: 18px;
   }}
-  h1 {{ margin: 0 0 6px; font-size: 22px; color: #f2fbfc; }}
-  h2 {{ margin: 0 0 12px; font-size: 16px; color: #d6eef3; }}
+  h1 {{ margin: 0 0 6px; font-size: 22px; color: #f2fbfc; text-wrap: balance; }}
+  h2 {{ margin: 0 0 12px; font-size: 16px; color: #d6eef3; scroll-margin-top: 16px; }}
   .sub {{ margin: 0; color: var(--muted); }}
   .grid {{
     display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -270,25 +279,35 @@ def format_html_report(
     background: var(--panel); border: 1px solid var(--border);
     border-radius: 12px; padding: 14px 16px;
   }}
-  .stat .label {{ font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }}
-  .stat .val {{ font-size: 26px; font-weight: 700; color: var(--amber); margin-top: 2px; }}
+  .stat .label {{ font-size: 13px; color: var(--muted); font-weight: 500; }}
+  .stat .val {{
+    font-size: 26px; font-weight: 700; color: var(--amber);
+    margin-top: 2px; font-variant-numeric: tabular-nums;
+  }}
   .stat.ok .val {{ color: var(--mint); }}
   .card {{
     background: var(--panel); border: 1px solid var(--border);
     border-radius: 14px; padding: 18px 20px; margin-bottom: 18px;
   }}
-  .chart-wrap {{ overflow-x: auto; }}
-  .controls {{ display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }}
+  .chart-wrap, .table-wrap {{ overflow-x: auto; }}
+  .chart-wrap svg {{ max-width: 100%; height: auto; display: block; }}
+  .controls {{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }}
   input, select {{
     background: #09141b; color: var(--text); border: 1px solid var(--border);
     border-radius: 8px; padding: 7px 11px; font-size: 13px;
   }}
-  table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
+  select option {{ background-color: #09141b; color: #e6f4f7; }}
+  a:focus-visible, input:focus-visible, select:focus-visible {{
+    outline: 2px solid var(--mint); outline-offset: 2px;
+  }}
+  .filter-status {{ margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }}
   th, td {{ text-align: left; padding: 10px 10px; border-bottom: 1px solid #1a323c; vertical-align: top; }}
-  th {{ color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }}
+  th {{ color: var(--muted); font-weight: 600; font-size: 13px; }}
   code {{
     font-family: Consolas, "SFMono-Regular", monospace;
     background: #09141b; padding: 2px 5px; border-radius: 5px; color: #dff8f2;
+    overflow-wrap: anywhere;
   }}
   .reason {{ color: var(--muted); font-size: 12px; margin-top: 5px; }}
   .badge {{
@@ -309,16 +328,18 @@ def format_html_report(
 </style>
 </head>
 <body>
+<a class="skip-link" href="#findings">Skip to findings</a>
 <div class="wrap">
   <header>
-    <h1>Upgrade Atlas · Python 3.12 → {esc_release} Migration Report</h1>
-    <p class="sub">Targeted static AST check for the {catalog_size} PEP 594 standard-library removals · Target: <code>{esc_root}</code></p>
+    <h1>Upgrade Atlas: Python 3.12 → {esc_release} Migration Report</h1>
+    <p class="sub">Targeted static AST check for the {catalog_size} PEP 594 standard-library removals on <code translate="no">{esc_root}</code></p>
   </header>
 
+  <main id="main">
   <section class="grid" aria-label="Summary metrics">
     <div class="stat {"ok" if not result.findings else ""}"><div class="label">Findings</div><div class="val">{len(result.findings)}</div></div>
-    <div class="stat"><div class="label">High / Shadow Risk</div><div class="val">{high_count} / {med_count}</div></div>
-    <div class="stat ok"><div class="label">Files Scanned</div><div class="val">{result.files_scanned}</div></div>
+    <div class="stat"><div class="label">High / Shadow risk</div><div class="val">{high_count} / {med_count}</div></div>
+    <div class="stat ok"><div class="label">Files scanned</div><div class="val">{result.files_scanned}</div></div>
     <div class="stat"><div class="label">Warnings</div><div class="val">{len(result.warnings)}</div></div>
   </section>
 
@@ -327,17 +348,19 @@ def format_html_report(
     <div class="chart-wrap">{chart_svg}</div>
   </section>
 
-  <section class="card">
+  <section class="card" id="findings">
     <h2>Affected Imports ({len(result.findings)})</h2>
     <div class="controls">
-      <input id="q" type="search" placeholder="Filter by file, module, or code..." aria-label="Filter findings">
+      <input id="q" type="search" placeholder="Filter by file, module, or code…" aria-label="Filter findings" autocomplete="off" spellcheck="false">
       <select id="modFilter" aria-label="Filter by module">{"".join(module_options)}</select>
       <select id="confFilter" aria-label="Filter by confidence">
         <option value="">All confidence levels</option>
         <option value="high">High</option>
         <option value="medium">Medium (shadow risk)</option>
       </select>
+      <span id="filterStatus" class="filter-status" aria-live="polite"></span>
     </div>
+    <div class="table-wrap">
     <table>
       <thead>
         <tr>
@@ -352,6 +375,7 @@ def format_html_report(
         {"".join(finding_rows)}
       </tbody>
     </table>
+    </div>
   </section>
 
   {warnings_block}
@@ -362,22 +386,30 @@ def format_html_report(
     <ul class="list">{snap_items}</ul>
     <footer>Upgrade Atlas is a targeted PEP 594 migration checker for Python 3.12 → {esc_release}. It does not certify complete Python 3.13 compatibility, third-party wheel support, or dynamic runtime imports.</footer>
   </section>
+  </main>
 </div>
 <script>
 (function() {{
   const q = document.getElementById('q');
   const mod = document.getElementById('modFilter');
   const conf = document.getElementById('confFilter');
+  const status = document.getElementById('filterStatus');
   const rows = Array.from(document.querySelectorAll('#rows tr[data-module]'));
   function apply() {{
     const term = (q.value || '').toLowerCase();
     const m = mod.value;
     const c = conf.value;
+    let visible = 0;
     for (const tr of rows) {{
       const okMod = !m || tr.dataset.module === m;
       const okConf = !c || tr.dataset.confidence === c;
       const okText = !term || tr.textContent.toLowerCase().includes(term);
-      tr.style.display = (okMod && okConf && okText) ? '' : 'none';
+      const show = okMod && okConf && okText;
+      tr.style.display = show ? '' : 'none';
+      if (show) visible += 1;
+    }}
+    if (rows.length > 0 && status) {{
+      status.textContent = (term || m || c) ? ('Showing ' + visible + ' of ' + rows.length) : '';
     }}
   }}
   q.addEventListener('input', apply);

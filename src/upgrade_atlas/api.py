@@ -4,10 +4,11 @@ import base64
 import binascii
 import os
 import sqlite3
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Path as PathParam, Query, Request
+from fastapi import FastAPI, Path as PathParam, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
@@ -15,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 from upgrade_atlas import TARGET_RELEASE, __version__
 from upgrade_atlas.db import (
     connect_db,
+    escape_like,
     get_crosscheck_notes,
     get_latest_snapshots,
     get_removal_map,
@@ -25,6 +27,8 @@ from upgrade_atlas.db import (
 DEFAULT_API_DB_PATH = Path(".atlas_cache") / "catalog.sqlite3"
 DEFAULT_PAGE_LIMIT = 10
 MAX_PAGE_LIMIT = 100
+MAX_QUERY_LENGTH = 128
+MAX_CURSOR_LENGTH = 512
 MODULE_NAME_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]*$"
 
 _FROZEN_STRICT = ConfigDict(frozen=True, extra="forbid")
@@ -158,10 +162,6 @@ def _decode_cursor(token: str, expected_query: str) -> str:
     return payload.after
 
 
-def _escape_like(term: str) -> str:
-    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
 def _ensure_seeded_db(db_path: Path) -> None:
     conn = connect_db(db_path)
     try:
@@ -208,6 +208,23 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             "standard-library removal catalog."
         ),
     )
+
+    @app.middleware("http")
+    async def _add_security_headers(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        if request.url.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'none'; frame-ancestors 'none'",
+            )
+        return response
 
     @app.exception_handler(_ApiError)
     async def _handle_api_error(_request: Request, exc: _ApiError) -> JSONResponse:
@@ -274,11 +291,17 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
         ] = DEFAULT_PAGE_LIMIT,
         cursor: Annotated[
             str | None,
-            Query(description="Opaque keyset cursor returned by the previous page."),
+            Query(
+                max_length=MAX_CURSOR_LENGTH,
+                description="Opaque keyset cursor returned by the previous page.",
+            ),
         ] = None,
         q: Annotated[
             str | None,
-            Query(description="Optional case-insensitive substring filter on module or summary."),
+            Query(
+                max_length=MAX_QUERY_LENGTH,
+                description="Optional case-insensitive substring filter on module or summary.",
+            ),
         ] = None,
     ) -> RemovalPageResponse:
         normalized_q = q.strip() if q is not None else ""
@@ -292,7 +315,7 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             params.append(after_module)
 
         if normalized_q:
-            pattern = f"%{_escape_like(normalized_q)}%"
+            pattern = f"%{escape_like(normalized_q)}%"
             clauses.append(
                 "(LOWER(module_name) LIKE LOWER(?) ESCAPE '\\' "
                 "OR LOWER(summary_fact) LIKE LOWER(?) ESCAPE '\\')"

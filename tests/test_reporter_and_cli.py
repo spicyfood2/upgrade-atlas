@@ -40,6 +40,9 @@ def test_html_report_escapes_filenames_and_excerpts_and_hides_absolute_paths(
     assert "check&amp;&#x27;sample&#x27;.py" in html_out
     assert str(tmp_path) not in html_out
     assert "<svg " in html_out
+    assert "color-scheme: dark;" in html_out
+    assert '<main id="main">' in html_out
+    assert 'aria-live="polite"' in html_out
 
 
 def test_cli_scan_exit_codes_and_search_and_demo(

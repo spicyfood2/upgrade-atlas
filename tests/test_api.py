@@ -73,11 +73,27 @@ def test_health_endpoint_reports_seeded_catalog(tmp_path: Path) -> None:
     client, _ = _build_client(tmp_path)
     resp = client.get("/api/v1/health")
     assert resp.status_code == 200
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    assert resp.headers["x-frame-options"] == "DENY"
+    assert resp.headers["referrer-policy"] == "no-referrer"
+    assert resp.headers["cache-control"] == "no-store"
+    assert resp.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'none'"
     body = resp.json()
     assert body["status"] == "ok"
     assert body["target_release"] == TARGET_RELEASE
     assert body["catalog_size"] == 19
     assert body["snapshots_count"] == 2
+
+
+def test_oversized_query_and_cursor_are_rejected_with_422(tmp_path: Path) -> None:
+    client, _ = _build_client(tmp_path)
+    resp_q = client.get("/api/v1/removals", params={"q": "a" * 129})
+    assert resp_q.status_code == 422
+    assert resp_q.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    resp_cursor = client.get("/api/v1/removals", params={"cursor": "x" * 513})
+    assert resp_cursor.status_code == 422
+    assert resp_cursor.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
 @pytest.mark.parametrize("limit", list(range(1, 22)))
