@@ -110,12 +110,7 @@ class ScanResult:
 
 
 def _is_ignored_dir(dir_path: Path) -> bool:
-    if dir_path.name in IGNORED_DIRS:
-        return True
-    # Also skip custom-named virtual environments that contain pyvenv.cfg.
-    if (dir_path / "pyvenv.cfg").is_file():
-        return True
-    return False
+    return dir_path.name in IGNORED_DIRS or (dir_path / "pyvenv.cfg").is_file()
 
 
 def collect_python_files(target: Path) -> tuple[Path, list[Path], list[ScanWarning]]:

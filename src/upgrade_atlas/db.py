@@ -297,6 +297,25 @@ def load_reviewed_seed(
     return import_catalog(conn, catalog, wn_doc, pep_doc)
 
 
+def escape_like(term: str) -> str:
+    """Escape SQL LIKE metacharacters (`\\`, `%`, `_`) for `ESCAPE '\\'` queries."""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _row_to_removal_record(row: sqlite3.Row) -> RemovalRecord:
+    return RemovalRecord(
+        module_name=row["module_name"],
+        deprecated_in=row["deprecated_in"],
+        removed_in=row["removed_in"],
+        whatsnew_anchor=row["whatsnew_anchor"],
+        whatsnew_url=row["whatsnew_url"],
+        pep_anchor=row["pep_anchor"],
+        pep_url=row["pep_url"],
+        summary_fact=row["summary_fact"],
+        verified_in_both=bool(row["verified_in_both"]),
+    )
+
+
 def get_removal_map(
     conn: sqlite3.Connection,
     *,
@@ -314,20 +333,7 @@ def get_removal_map(
         """,
         (target_release,),
     ).fetchall()
-    return {
-        row["module_name"]: RemovalRecord(
-            module_name=row["module_name"],
-            deprecated_in=row["deprecated_in"],
-            removed_in=row["removed_in"],
-            whatsnew_anchor=row["whatsnew_anchor"],
-            whatsnew_url=row["whatsnew_url"],
-            pep_anchor=row["pep_anchor"],
-            pep_url=row["pep_url"],
-            summary_fact=row["summary_fact"],
-            verified_in_both=bool(row["verified_in_both"]),
-        )
-        for row in rows
-    }
+    return {row["module_name"]: _row_to_removal_record(row) for row in rows}
 
 
 def search_removals(conn: sqlite3.Connection, query: str) -> list[RemovalRecord]:
@@ -335,8 +341,7 @@ def search_removals(conn: sqlite3.Connection, query: str) -> list[RemovalRecord]
     cleaned = query.strip()
     if not cleaned:
         return []
-    escaped = cleaned.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    pattern = f"%{escaped}%"
+    pattern = f"%{escape_like(cleaned)}%"
     rows = conn.execute(
         """
         SELECT module_name, deprecated_in, removed_in,
@@ -349,20 +354,7 @@ def search_removals(conn: sqlite3.Connection, query: str) -> list[RemovalRecord]
         """,
         (pattern, pattern),
     ).fetchall()
-    return [
-        RemovalRecord(
-            module_name=row["module_name"],
-            deprecated_in=row["deprecated_in"],
-            removed_in=row["removed_in"],
-            whatsnew_anchor=row["whatsnew_anchor"],
-            whatsnew_url=row["whatsnew_url"],
-            pep_anchor=row["pep_anchor"],
-            pep_url=row["pep_url"],
-            summary_fact=row["summary_fact"],
-            verified_in_both=bool(row["verified_in_both"]),
-        )
-        for row in rows
-    ]
+    return [_row_to_removal_record(row) for row in rows]
 
 
 def get_crosscheck_notes(conn: sqlite3.Connection) -> list[CrossCheckNote]:
