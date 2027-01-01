@@ -38,11 +38,13 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install --no-deps -e .
 
-      - name: Run Ruff lint check
-        run: python -m ruff check src
+      - name: Run Ruff lint and format checks
+        run: |
+          python -m ruff check .
+          python -m ruff format --check .
 
       - name: Run Mypy strict type check
-        run: python -m mypy src
+        run: python -m mypy src tests
 
       - name: Run offline pytest suite
         run: python -m pytest -q

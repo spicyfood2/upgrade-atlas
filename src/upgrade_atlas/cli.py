@@ -9,6 +9,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -33,6 +34,14 @@ from upgrade_atlas.scanner import scan_path
 
 DEFAULT_DB_PATH = Path(".atlas_cache") / "catalog.sqlite3"
 DEFAULT_CACHE_DIR = Path(".atlas_cache") / "http"
+
+
+def _default_db_path() -> str:
+    return os.environ.get("ATLAS_DB_PATH") or str(DEFAULT_DB_PATH)
+
+
+def _default_cache_dir() -> str:
+    return os.environ.get("ATLAS_CACHE_DIR") or str(DEFAULT_CACHE_DIR)
 
 
 def _ensure_catalog(db_path: Path) -> None:
@@ -248,9 +257,9 @@ def build_parser() -> argparse.ArgumentParser:
         "refresh",
         help="Fetch and cross-check live Python 3.13 release notes and PEP 594 Table 1.",
     )
-    p_refresh.add_argument("--db", default=str(DEFAULT_DB_PATH), help="Path to SQLite catalog.")
+    p_refresh.add_argument("--db", default=_default_db_path(), help="Path to SQLite catalog.")
     p_refresh.add_argument(
-        "--cache-dir", default=str(DEFAULT_CACHE_DIR), help="Directory for HTTP cache."
+        "--cache-dir", default=_default_cache_dir(), help="Directory for HTTP cache."
     )
     p_refresh.add_argument("--no-cache", action="store_true", help="Bypass cached HTML.")
     p_refresh.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout in seconds.")
@@ -272,12 +281,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="text",
         help="Stdout output format (default: text).",
     )
-    p_scan.add_argument("--db", default=str(DEFAULT_DB_PATH), help="Path to SQLite catalog.")
+    p_scan.add_argument("--db", default=_default_db_path(), help="Path to SQLite catalog.")
     p_scan.set_defaults(func=_cmd_scan)
 
     p_search = sub.add_parser("search", help="Query the SQLite PEP 594 removal catalog.")
     p_search.add_argument("query", help="Module name or keyword to search.")
-    p_search.add_argument("--db", default=str(DEFAULT_DB_PATH), help="Path to SQLite catalog.")
+    p_search.add_argument("--db", default=_default_db_path(), help="Path to SQLite catalog.")
     p_search.set_defaults(func=_cmd_search)
 
     return parser

@@ -228,7 +228,7 @@ def test_models_are_frozen_and_parser_rejects_unsafe_base_urls() -> None:
         verified_in_both=True,
     )
     with pytest.raises(ValidationError):
-        rec.module_name = "cgi"  # type: ignore[misc]
+        rec.module_name = "cgi"
 
     wn_html = (FIXTURES / "whatsnew_313_fixture.html").read_text(encoding="utf-8")
     pep_html = (FIXTURES / "pep594_fixture.html").read_text(encoding="utf-8")
