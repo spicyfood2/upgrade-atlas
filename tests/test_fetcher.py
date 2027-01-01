@@ -80,15 +80,17 @@ def test_fetcher_fast_fails_4xx_and_retries_5xx_and_blocks_bad_host() -> None:
         fetch_official_document(WHATSNEW_313_URL, "whatsnew_313", max_retries=2, opener=fail_404)
     assert attempts == 1
 
+    def redirect_evil(req: urllib.request.Request, timeout: float = 15.0) -> _FakeResponse:
+        del req, timeout
+        return _FakeResponse(b"<html></html>", final_url="https://evil.example/phish")
+
     # Blocks final URL outside allowlisted hosts (e.g., unsafe redirect).
     with pytest.raises(FetchError, match="non-allowlisted host"):
         fetch_official_document(
             WHATSNEW_313_URL,
             "whatsnew_313",
             max_retries=0,
-            opener=lambda req, timeout=15.0: _FakeResponse(
-                b"<html></html>", final_url="https://evil.example/phish"
-            ),
+            opener=redirect_evil,
         )
 
     # Validates timeout bounds.

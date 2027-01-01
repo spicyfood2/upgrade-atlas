@@ -1,5 +1,5 @@
 beautifulsoup4==4.15.0
-soupsieve==4.16.0
+soupsieve==4.1.6
 typing_extensions==4.16.0
 pydantic>=2.10,<3
 fastapi>=0.115,<1

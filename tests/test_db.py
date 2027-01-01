@@ -236,7 +236,9 @@ def test_malformed_seed_rows_are_rejected_and_preserve_existing_db(tmp_path: Pat
 
         # 1. Invalid URL scheme in seed record
         bad_url_seed = _load_raw_seed()
-        records = list(bad_url_seed["records"])  # type: ignore[arg-type]
+        raw_records = bad_url_seed["records"]
+        assert isinstance(raw_records, list)
+        records = list(raw_records)
         first = dict(records[0])
         first["whatsnew_url"] = "javascript:alert(1)"
         records[0] = first
@@ -246,7 +248,9 @@ def test_malformed_seed_rows_are_rejected_and_preserve_existing_db(tmp_path: Pat
 
         # 2. Invalid SHA-256 digest in source snapshot metadata
         bad_sha_seed = _load_raw_seed()
-        sources = dict(bad_sha_seed["sources"])  # type: ignore[arg-type]
+        raw_sources = bad_sha_seed["sources"]
+        assert isinstance(raw_sources, dict)
+        sources = dict(raw_sources)
         wn_meta = dict(sources["whatsnew_313"])
         wn_meta["content_sha256"] = "not-a-sha256"
         sources["whatsnew_313"] = wn_meta

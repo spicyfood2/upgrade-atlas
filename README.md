@@ -35,8 +35,8 @@ Upgrade Atlas requires zero API keys or runtime secrets. Default local paths are
 
 | Variable | Default | Used By |
 | --- | --- | --- |
-| `ATLAS_DB_PATH` | `.atlas_cache/catalog.sqlite3` | Optional FastAPI app (`create_app()` when `db_path` is omitted); CLI uses `--db` |
-| `ATLAS_CACHE_DIR` | `.atlas_cache/http` | Reference default for HTTP cache; CLI `refresh` uses `--cache-dir` |
+| `ATLAS_DB_PATH` | `.atlas_cache/catalog.sqlite3` | CLI (`scan`, `search`, `refresh`, overridable via `--db`) and optional FastAPI app (`create_app()`) |
+| `ATLAS_CACHE_DIR` | `.atlas_cache/http` | CLI `refresh` HTTP cache directory (overridable via `--cache-dir`) |
 
 ---
 
@@ -192,14 +192,14 @@ ORDER BY occurrences DESC, r.module_name ASC;
 Run static checks and the offline test suite locally (matches CI on Python 3.12 and 3.13):
 
 ```bash
-python -m ruff check src
-python -m ruff format --check src
-python -m mypy src
+python -m ruff check .
+python -m ruff format --check .
+python -m mypy src tests
 python -m pytest -q
 ```
 
-- **Static gates:** `mypy --strict src` passes with zero overrides across all package modules; `ruff check src` enforces lint rules (`E`, `F`, `W`, `B`).
-- **Offline test suite (`tests/` — 64 tests):** Runs with zero network calls against synthetic structural HTML fixtures, malformed/duplicated markup, Pydantic boundary rejection, SQLite transactional rollback, AST edge cases, HTML escaping, CLI `--format json` and exit codes, and Hypothesis property checks for API cursor partition completeness/disjointness and OpenAPI contract parity.
+- **Static gates:** `mypy --strict src tests` passes with zero overrides across all package and test modules; `ruff check .` and `ruff format --check .` enforce lint and formatting across `src` and `tests`.
+- **Offline test suite (`tests/` — 65 tests):** Runs with zero network calls against synthetic structural HTML fixtures, malformed/duplicated markup, Pydantic boundary rejection, SQLite transactional rollback, AST edge cases, HTML escaping, CLI `--format json`, env-var defaults, exit codes, and Hypothesis property checks for API cursor partition completeness/disjointness and OpenAPI contract parity.
 - **Live fetch verification (`python -m upgrade_atlas refresh`):** Executed against `https://docs.python.org/3.13/whatsnew/3.13.html` and `https://peps.python.org/pep-0594/`. Both sources yielded the same **19 Python 3.13 removals** (`aifc`, `audioop`, `cgi`, `cgitb`, `chunk`, `crypt`, `imghdr`, `mailcap`, `msilib`, `nis`, `nntplib`, `ossaudiodev`, `pipes`, `sndhdr`, `spwd`, `sunau`, `telnetlib`, `uu`, `xdrlib`), while surfacing **4 cross-check notes**:
   - 3 earlier PEP 594 Table 1 removals (`asynchat`, `asyncore`, `smtpd` removed in Python 3.12, excluded from the 3.13 set)
   - 1 private companion C extension (`_crypt` mentioned alongside `crypt` in What's New, not a standalone Table 1 row)

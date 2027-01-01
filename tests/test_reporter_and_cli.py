@@ -174,3 +174,31 @@ def test_cli_scan_format_json_outputs_pure_json_and_preserves_exit_codes(
     with pytest.raises(SystemExit) as exc_info:
         main(["scan", str(repo_root / "examples" / "clean_sample"), "--format", "yaml"])
     assert exc_info.value.code == 1
+
+
+def test_cli_respects_env_var_defaults_and_flag_overrides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from upgrade_atlas.cli import build_parser
+
+    env_db = tmp_path / "env_catalog.sqlite3"
+    env_cache = tmp_path / "env_http_cache"
+    monkeypatch.setenv("ATLAS_DB_PATH", str(env_db))
+    monkeypatch.setenv("ATLAS_CACHE_DIR", str(env_cache))
+
+    parser = build_parser()
+    refresh_args = parser.parse_args(["refresh"])
+    assert refresh_args.db == str(env_db)
+    assert refresh_args.cache_dir == str(env_cache)
+
+    override_db = tmp_path / "flag_catalog.sqlite3"
+    override_cache = tmp_path / "flag_cache"
+    override_args = parser.parse_args(
+        ["refresh", "--db", str(override_db), "--cache-dir", str(override_cache)]
+    )
+    assert override_args.db == str(override_db)
+    assert override_args.cache_dir == str(override_cache)
+
+    # Search auto-seeds the env-configured DB path when --db is omitted.
+    assert main(["search", "imghdr"]) == 0
+    assert env_db.is_file()
