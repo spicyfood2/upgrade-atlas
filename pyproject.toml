@@ -22,6 +22,7 @@ api = [
 ]
 dev = [
     "pytest>=8,<10",
+    "hypothesis>=6,<7",
     "ruff>=0.9,<1",
     "mypy>=1.14,<2",
     "types-beautifulsoup4>=4.12",
@@ -56,11 +57,3 @@ strict = true
 warn_unused_configs = true
 mypy_path = "src"
 exclude = ["^tests/fixtures/", "^examples/"]
-
-# Existing modules scheduled for strict-typing cleanup in Wave 2 (W2-atlas-validation-tdd / W2-atlas-cli-simplify).
-[[tool.mypy.overrides]]
-module = ["upgrade_atlas.fetcher", "upgrade_atlas.parser", "upgrade_atlas.db"]
-disallow_untyped_defs = false
-warn_return_any = false
-warn_unused_ignores = false
-disable_error_code = ["union-attr", "return-value", "arg-type", "call-overload"]
