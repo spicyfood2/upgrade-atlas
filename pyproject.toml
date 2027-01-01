@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,14 +7,25 @@ name = "upgrade-atlas"
 version = "0.1.0"
 description = "Targeted Python 3.12 to 3.13 migration checker for PEP 594 removed standard-library modules."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4>=4.12,<5",
+    "pydantic>=2.10,<3",
 ]
 
 [project.optional-dependencies]
+api = [
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.32,<1",
+]
 dev = [
     "pytest>=8,<10",
+    "ruff>=0.9,<1",
+    "mypy>=1.14,<2",
+    "types-beautifulsoup4>=4.12",
+    "httpx>=0.27,<1",
 ]
 
 [project.scripts]
@@ -29,3 +40,27 @@ upgrade_atlas = ["data/*.json"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["tests/fixtures", "examples"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_configs = true
+mypy_path = "src"
+exclude = ["^tests/fixtures/", "^examples/"]
+
+# Existing modules scheduled for strict-typing cleanup in Wave 2 (W2-atlas-validation-tdd / W2-atlas-cli-simplify).
+[[tool.mypy.overrides]]
+module = ["upgrade_atlas.fetcher", "upgrade_atlas.parser", "upgrade_atlas.db"]
+disallow_untyped_defs = false
+warn_return_any = false
+warn_unused_ignores = false
+disable_error_code = ["union-attr", "return-value", "arg-type", "call-overload"]

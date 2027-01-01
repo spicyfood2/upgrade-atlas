@@ -9,9 +9,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
-    name: Offline tests and demo smoke check (Python ${{ matrix.python-version }})
+    name: Lint, typecheck, and offline tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -29,10 +33,16 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install package and test dependencies
+      - name: Install package and dev dependencies
         run: |
           python -m pip install -r requirements.txt
           python -m pip install --no-deps -e .
+
+      - name: Run Ruff lint check
+        run: python -m ruff check src
+
+      - name: Run Mypy strict type check
+        run: python -m mypy src
 
       - name: Run offline pytest suite
         run: python -m pytest -q

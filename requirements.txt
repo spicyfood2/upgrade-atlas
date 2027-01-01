@@ -1,4 +1,8 @@
 beautifulsoup4==4.15.0
 soupsieve==4.1.6
 typing_extensions==4.16.0
+pydantic>=2.10,<3
 pytest==9.2.0
+ruff>=0.9,<1
+mypy>=1.14,<2
+types-beautifulsoup4>=4.12
