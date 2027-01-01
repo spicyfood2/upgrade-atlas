@@ -12,7 +12,7 @@ import argparse
 import sqlite3
 import sys
 from pathlib import Path
-from typing import Sequence
+from typing import Literal, NoReturn, Sequence
 
 from upgrade_atlas import TARGET_RELEASE
 from upgrade_atlas.db import (
@@ -62,7 +62,7 @@ def _resolve_demo_sample_dir() -> Path:
 class _AtlasArgumentParser(argparse.ArgumentParser):
     """ArgumentParser subclass exiting with code 1 on usage errors so exit 2 strictly means findings."""
 
-    def error(self, message: str) -> None:  # type: ignore[override]
+    def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
         self.exit(1, f"{self.prog}: error: {message}\n")
 
@@ -103,6 +103,7 @@ def _run_scan(
     db_path: Path,
     target_release: str,
     output_dir: Path | None,
+    output_format: Literal["text", "json"] = "text",
 ) -> tuple[int, int]:
     if target_release != TARGET_RELEASE:
         print(
@@ -130,26 +131,34 @@ def _run_scan(
     finally:
         conn.close()
 
-    print(format_cli_report(result, catalog_size=len(catalog), notes=notes))
+    json_report: str | None = None
+    if output_format == "json":
+        json_report = format_json_report(
+            result, catalog_size=len(catalog), snapshots=snapshots, notes=notes
+        )
+        sys.stdout.write(json_report)
+    else:
+        print(format_cli_report(result, catalog_size=len(catalog), notes=notes))
 
     if output_dir is not None:
         output_dir.mkdir(parents=True, exist_ok=True)
         html_path = output_dir / "report.html"
         json_path = output_dir / "report.json"
         html_path.write_text(
-            format_html_report(
-                result, catalog_size=len(catalog), snapshots=snapshots, notes=notes
-            ),
+            format_html_report(result, catalog_size=len(catalog), snapshots=snapshots, notes=notes),
             encoding="utf-8",
         )
         json_path.write_text(
-            format_json_report(
+            json_report
+            if json_report is not None
+            else format_json_report(
                 result, catalog_size=len(catalog), snapshots=snapshots, notes=notes
             ),
             encoding="utf-8",
         )
-        print(f"\nWrote HTML report: {html_path.as_posix()}")
-        print(f"Wrote JSON report: {json_path.as_posix()}")
+        status_stream = sys.stderr if output_format == "json" else sys.stdout
+        print(f"\nWrote HTML report: {html_path.as_posix()}", file=status_stream)
+        print(f"Wrote JSON report: {json_path.as_posix()}", file=status_stream)
 
     return (2 if result.findings else 0), len(result.findings)
 
@@ -157,12 +166,14 @@ def _run_scan(
 def _cmd_scan(args: argparse.Namespace) -> int:
     target = Path(args.target)
     output_dir = Path(args.output) if args.output else None
+    output_format: Literal["text", "json"] = "json" if args.output_format == "json" else "text"
     try:
         code, _ = _run_scan(
             target,
             db_path=Path(args.db),
             target_release=args.target_release,
             output_dir=output_dir,
+            output_format=output_format,
         )
         return code
     except (FileNotFoundError, ValueError, sqlite3.Error, OSError) as exc:
@@ -254,6 +265,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Target Python version (default: 3.13).",
     )
     p_scan.add_argument("--output", default=None, help="Optional directory for HTML/JSON reports.")
+    p_scan.add_argument(
+        "--format",
+        dest="output_format",
+        choices=("text", "json"),
+        default="text",
+        help="Stdout output format (default: text).",
+    )
     p_scan.add_argument("--db", default=str(DEFAULT_DB_PATH), help="Path to SQLite catalog.")
     p_scan.set_defaults(func=_cmd_scan)
 

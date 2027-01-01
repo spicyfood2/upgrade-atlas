@@ -8,16 +8,19 @@ cache SHA-256 integrity, and separates network I/O completely from HTML parsing.
 from __future__ import annotations
 
 import hashlib
+from http.client import HTTPMessage
 import json
 import math
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
+from types import TracebackType
+from typing import IO, Protocol, cast
 
 from upgrade_atlas import PEP_594_URL, WHATSNEW_313_URL, __version__
 
@@ -38,10 +41,36 @@ class FetchError(RuntimeError):
     """Raised when an official source cannot be fetched safely."""
 
 
+class _HttpResponse(Protocol):
+    """Minimal context-managed HTTP response surface needed by the fetcher."""
+
+    def read(self, amt: int = -1, /) -> bytes: ...
+
+    def __enter__(self) -> _HttpResponse: ...
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> object: ...
+
+
+type HttpOpener = Callable[[urllib.request.Request, float], _HttpResponse]
+
+
 class _AllowlistedRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Reject any HTTP redirect that leaves the allowlisted HTTPS documentation hosts."""
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
         parsed = urllib.parse.urlparse(newurl)
         if parsed.scheme != "https" or parsed.hostname not in ALLOWED_HOSTS:
             raise FetchError(f"Blocked redirect outside allowlisted HTTPS hosts: {newurl}")
@@ -143,7 +172,7 @@ def fetch_official_document(
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     max_retries: int = DEFAULT_MAX_RETRIES,
     use_cache: bool = True,
-    opener: Callable[..., object] | None = None,
+    opener: HttpOpener | None = None,
 ) -> FetchedDocument:
     """Fetch one allowlisted Python documentation URL with bounded retry and caching."""
     if url not in ALLOWED_URLS:
@@ -155,7 +184,10 @@ def fetch_official_document(
         if cached is not None:
             return cached
 
-    http_open = opener or _SAFE_OPENER.open
+    def _default_open(request: urllib.request.Request, req_timeout: float) -> _HttpResponse:
+        return cast(_HttpResponse, _SAFE_OPENER.open(request, timeout=req_timeout))
+
+    http_open: HttpOpener = opener if opener is not None else _default_open
     last_error: Exception | None = None
 
     for attempt in range(max_retries + 1):
@@ -167,7 +199,7 @@ def fetch_official_document(
             },
         )
         try:
-            with http_open(req, timeout=safe_timeout) as response:  # type: ignore[operator]
+            with http_open(req, safe_timeout) as response:
                 status = getattr(response, "status", 200)
                 if 400 <= status < 500:
                     raise FetchError(f"HTTP {status} while fetching {url}")
@@ -181,7 +213,9 @@ def fetch_official_document(
                         raise FetchError(f"Blocked response from non-allowlisted host: {final_url}")
                 raw = response.read(MAX_RESPONSE_BYTES + 1)
                 if len(raw) > MAX_RESPONSE_BYTES:
-                    raise FetchError(f"Response from {url} exceeded {MAX_RESPONSE_BYTES} byte limit.")
+                    raise FetchError(
+                        f"Response from {url} exceeded {MAX_RESPONSE_BYTES} byte limit."
+                    )
             html = raw.decode("utf-8", errors="replace")
             if not html.strip() or "<html" not in html.lower():
                 raise FetchError(f"Response from {url} was empty or not valid HTML.")

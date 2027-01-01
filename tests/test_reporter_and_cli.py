@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from upgrade_atlas.cli import main
 from upgrade_atlas.db import connect_db, get_removal_map, load_reviewed_seed
 from upgrade_atlas.reporter import format_html_report
@@ -40,7 +42,9 @@ def test_html_report_escapes_filenames_and_excerpts_and_hides_absolute_paths(
     assert "<svg " in html_out
 
 
-def test_cli_scan_exit_codes_and_search_and_demo(tmp_path: Path, capsys) -> None:
+def test_cli_scan_exit_codes_and_search_and_demo(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     db_path = tmp_path / "cli_catalog.sqlite3"
     out_dir = tmp_path / "out"
@@ -94,8 +98,6 @@ def test_cli_scan_exit_codes_and_search_and_demo(tmp_path: Path, capsys) -> None
 
 
 def test_cli_invalid_arguments_exit_1_not_2() -> None:
-    import pytest
-
     with pytest.raises(SystemExit) as exc_info:
         main(["scan", "--nonexistent-flag"])
     assert exc_info.value.code == 1
@@ -120,3 +122,55 @@ def test_reporter_blocks_javascript_urls() -> None:
     assert "javascript:alert(1)" not in html_out
     assert "data:text/html" not in html_out
     assert 'href="#"' in html_out
+
+
+def test_cli_scan_format_json_outputs_pure_json_and_preserves_exit_codes(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    db_path = tmp_path / "json_cli.sqlite3"
+    out_dir = tmp_path / "json_out"
+
+    # 1. Affected sample with --format json + --output: stdout must stay pure JSON.
+    rc_affected = main(
+        [
+            "scan",
+            str(repo_root / "examples" / "sample"),
+            "--format",
+            "json",
+            "--output",
+            str(out_dir),
+            "--db",
+            str(db_path),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc_affected == 2
+    parsed = json.loads(captured.out)
+    assert parsed["tool"] == "upgrade-atlas"
+    assert parsed["catalog_size"] == 19
+    assert parsed["scan"]["findings_count"] >= 6
+    assert str(tmp_path) not in captured.out
+    assert captured.out == (out_dir / "report.json").read_text(encoding="utf-8")
+
+    # 2. Clean sample with --format json returns exit 0 and pure JSON.
+    rc_clean = main(
+        [
+            "scan",
+            str(repo_root / "examples" / "clean_sample"),
+            "--format",
+            "json",
+            "--db",
+            str(db_path),
+        ]
+    )
+    clean_out = capsys.readouterr().out
+    assert rc_clean == 0
+    clean_parsed = json.loads(clean_out)
+    assert clean_parsed["scan"]["findings_count"] == 0
+
+    # 3. Unknown --format value exits 1 (operational error, not 2).
+    with pytest.raises(SystemExit) as exc_info:
+        main(["scan", str(repo_root / "examples" / "clean_sample"), "--format", "yaml"])
+    assert exc_info.value.code == 1
