@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
-import json
 import sqlite3
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 from importlib import resources
 from pathlib import Path
-from typing import Iterable
 
 from upgrade_atlas import TARGET_RELEASE
 from upgrade_atlas.fetcher import FetchedDocument
-from upgrade_atlas.parser import CrossCheckNote, ParsedCatalog, RemovalRecord
+from upgrade_atlas.models import (
+    CrossCheckNote,
+    RemovalRecord,
+    ScanFinding,
+    SeedPayload,
+    SourceSnapshot,
+)
+from upgrade_atlas.parser import ParsedCatalog
 
 SCHEMA_VERSION = 1
 
@@ -95,14 +100,7 @@ CREATE INDEX IF NOT EXISTS idx_scan_findings_module
 """
 
 
-@dataclass(frozen=True)
-class SnapshotInfo:
-    """Summary of one stored documentation snapshot."""
-
-    source_kind: str
-    url: str
-    fetched_utc: str
-    content_sha256: str
+SnapshotInfo = SourceSnapshot
 
 
 def _utc_now() -> str:
@@ -136,13 +134,7 @@ def init_db(conn: sqlite3.Connection) -> int:
     return SCHEMA_VERSION
 
 
-def _upsert_snapshot(
-    conn: sqlite3.Connection,
-    source_kind: str,
-    url: str,
-    fetched_utc: str,
-    content_sha256: str,
-) -> int:
+def _upsert_snapshot(conn: sqlite3.Connection, snapshot: SourceSnapshot) -> int:
     conn.execute(
         """
         INSERT INTO source_snapshots (source_kind, url, fetched_utc, content_sha256)
@@ -151,14 +143,31 @@ def _upsert_snapshot(
             url = excluded.url,
             fetched_utc = excluded.fetched_utc
         """,
-        (source_kind, url, fetched_utc, content_sha256),
+        (
+            snapshot.source_kind,
+            snapshot.url,
+            snapshot.fetched_utc,
+            snapshot.content_sha256,
+        ),
     )
     row = conn.execute(
         "SELECT id FROM source_snapshots WHERE source_kind = ? AND content_sha256 = ?",
-        (source_kind, content_sha256),
+        (snapshot.source_kind, snapshot.content_sha256),
     ).fetchone()
-    assert row is not None
+    if row is None:
+        raise sqlite3.OperationalError("Failed to read back upserted snapshot id.")
     return int(row["id"])
+
+
+def _validate_snapshot_doc(doc: FetchedDocument) -> SourceSnapshot:
+    return SourceSnapshot.model_validate(
+        {
+            "source_kind": doc.source_kind,
+            "url": doc.url,
+            "fetched_utc": doc.fetched_utc,
+            "content_sha256": doc.content_sha256,
+        }
+    )
 
 
 def import_catalog(
@@ -175,24 +184,17 @@ def import_catalog(
     if not catalog.records:
         raise ValueError("Refusing to import an empty removal catalog.")
 
+    wn_snapshot = _validate_snapshot_doc(whatsnew_doc)
+    pep_snapshot = _validate_snapshot_doc(pep594_doc)
+    validated_records = tuple(RemovalRecord.model_validate(rec) for rec in catalog.records)
+    validated_notes = tuple(CrossCheckNote.model_validate(note) for note in catalog.notes)
+
     init_db(conn)
     with conn:
-        wn_snap_id = _upsert_snapshot(
-            conn,
-            whatsnew_doc.source_kind,
-            whatsnew_doc.url,
-            whatsnew_doc.fetched_utc,
-            whatsnew_doc.content_sha256,
-        )
-        pep_snap_id = _upsert_snapshot(
-            conn,
-            pep594_doc.source_kind,
-            pep594_doc.url,
-            pep594_doc.fetched_utc,
-            pep594_doc.content_sha256,
-        )
+        wn_snap_id = _upsert_snapshot(conn, wn_snapshot)
+        pep_snap_id = _upsert_snapshot(conn, pep_snapshot)
 
-        for rec in catalog.records:
+        for rec in validated_records:
             conn.execute(
                 """
                 INSERT INTO removal_records (
@@ -229,7 +231,7 @@ def import_catalog(
             )
 
         conn.execute("DELETE FROM crosscheck_notes")
-        for note in catalog.notes:
+        for note in validated_notes:
             snap_id = (
                 wn_snap_id
                 if note.category in ("private_companion_extension", "discrepancy_whatsnew_only")
@@ -247,64 +249,48 @@ def import_catalog(
                 (note.category, note.module_name, note.detail, note.source_url, snap_id),
             )
 
-    return len(catalog.records)
+    return len(validated_records)
 
 
-def load_reviewed_seed(conn: sqlite3.Connection) -> int:
-    """Load the reviewed offline PEP 594 fact seed into the SQLite catalog."""
-    seed_text = (
-        resources.files("upgrade_atlas.data")
+def load_reviewed_seed(
+    conn: sqlite3.Connection,
+    *,
+    seed_text: str | None = None,
+) -> int:
+    """Validate and load the reviewed offline PEP 594 fact seed into the SQLite catalog."""
+    raw_text = (
+        seed_text
+        if seed_text is not None
+        else resources.files("upgrade_atlas.data")
         .joinpath("pep594_seed.json")
         .read_text(encoding="utf-8")
     )
-    seed = json.loads(seed_text)
-    sources = seed["sources"]
-    wn_meta = sources["whatsnew_313"]
-    pep_meta = sources["pep_594"]
+    payload = SeedPayload.model_validate_json(raw_text)
+    wn_meta = payload.sources.whatsnew_313
+    pep_meta = payload.sources.pep_594
 
-    records = tuple(
-        RemovalRecord(
-            module_name=item["module_name"],
-            deprecated_in=item["deprecated_in"],
-            removed_in=item["removed_in"],
-            whatsnew_anchor=item["whatsnew_anchor"],
-            whatsnew_url=item["whatsnew_url"],
-            pep_anchor=item["pep_anchor"],
-            pep_url=item["pep_url"],
-            summary_fact=item["summary_fact"],
-            verified_in_both=bool(item.get("verified_in_both", True)),
-        )
-        for item in seed["records"]
-    )
-    notes = tuple(
-        CrossCheckNote(
-            category=item["category"],
-            module_name=item["module_name"],
-            detail=item["detail"],
-            source_url=item["source_url"],
-        )
-        for item in seed.get("notes", [])
-    )
     catalog = ParsedCatalog(
-        records=records,
-        notes=notes,
-        whatsnew_count=len(records),
-        pep594_target_count=len(records),
-        pep594_earlier_count=sum(1 for n in notes if n.category == "earlier_removal_excluded"),
+        records=payload.records,
+        notes=payload.notes,
+        whatsnew_count=len(payload.records),
+        pep594_target_count=len(payload.records),
+        pep594_earlier_count=sum(
+            1 for n in payload.notes if n.category == "earlier_removal_excluded"
+        ),
     )
     wn_doc = FetchedDocument(
         source_kind="whatsnew_313",
-        url=wn_meta["url"],
-        fetched_utc=wn_meta["fetched_utc"],
-        content_sha256=wn_meta["content_sha256"],
+        url=wn_meta.url,
+        fetched_utc=wn_meta.fetched_utc,
+        content_sha256=wn_meta.content_sha256,
         html="",
         from_cache=True,
     )
     pep_doc = FetchedDocument(
         source_kind="pep_594",
-        url=pep_meta["url"],
-        fetched_utc=pep_meta["fetched_utc"],
-        content_sha256=pep_meta["content_sha256"],
+        url=pep_meta.url,
+        fetched_utc=pep_meta.fetched_utc,
+        content_sha256=pep_meta.content_sha256,
         html="",
         from_cache=True,
     )
@@ -399,7 +385,7 @@ def get_crosscheck_notes(conn: sqlite3.Connection) -> list[CrossCheckNote]:
     ]
 
 
-def get_latest_snapshots(conn: sqlite3.Connection) -> list[SnapshotInfo]:
+def get_latest_snapshots(conn: sqlite3.Connection) -> list[SourceSnapshot]:
     """Return the most recently fetched snapshot metadata per source_kind."""
     rows = conn.execute(
         """
@@ -414,11 +400,13 @@ def get_latest_snapshots(conn: sqlite3.Connection) -> list[SnapshotInfo]:
         """
     ).fetchall()
     return [
-        SnapshotInfo(
-            source_kind=row["source_kind"],
-            url=row["url"],
-            fetched_utc=row["fetched_utc"],
-            content_sha256=row["content_sha256"],
+        SourceSnapshot.model_validate(
+            {
+                "source_kind": row["source_kind"],
+                "url": row["url"],
+                "fetched_utc": row["fetched_utc"],
+                "content_sha256": row["content_sha256"],
+            }
         )
         for row in rows
     ]
@@ -430,18 +418,24 @@ def record_scan_summary(
     target_release: str,
     root_label: str,
     files_scanned: int,
-    findings: Iterable[dict[str, object]],
+    findings: Iterable[ScanFinding | Mapping[str, object]],
     warnings_count: int,
 ) -> int:
-    """Persist one scan run and its linked findings in a single transaction."""
-    finding_list = list(findings)
+    """Validate and persist one scan run and its linked findings in a single transaction."""
+    if files_scanned < 0 or warnings_count < 0:
+        raise ValueError("Scan counts must be non-negative.")
+
+    validated_findings = [
+        item if isinstance(item, ScanFinding) else ScanFinding.model_validate(item)
+        for item in findings
+    ]
     with conn:
         id_rows = conn.execute(
             "SELECT id, module_name FROM removal_records WHERE removed_in = ?",
             (target_release,),
         ).fetchall()
         record_ids = {str(r["module_name"]): int(r["id"]) for r in id_rows}
-        persisted = [item for item in finding_list if str(item["module"]) in record_ids]
+        persisted = [item for item in validated_findings if item.module in record_ids]
 
         cur = conn.execute(
             """
@@ -460,6 +454,8 @@ def record_scan_summary(
                 warnings_count,
             ),
         )
+        if cur.lastrowid is None:
+            raise sqlite3.OperationalError("SQLite did not return a scan_runs row id.")
         run_id = int(cur.lastrowid)
         for item in persisted:
             conn.execute(
@@ -473,13 +469,13 @@ def record_scan_summary(
                 """,
                 (
                     run_id,
-                    record_ids[str(item["module"])],
-                    str(item["file"]),
-                    int(item["line"]),
-                    str(item["module"]),
-                    str(item["statement"]),
-                    str(item["confidence"]),
-                    str(item["reason"]),
+                    record_ids[item.module],
+                    item.file,
+                    item.line,
+                    item.module,
+                    item.statement,
+                    item.confidence,
+                    item.reason,
                 ),
             )
     return run_id
